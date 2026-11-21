@@ -16,5 +16,5 @@ runtime_resource_overlay {
     name: "NavbarDoraExpressiveLauncherOverlay",
     product_specific: true,
     sdk_version: "current",
-    theme: "NavbarDora",
+    theme: "NavbarDoraExpressiveLauncher",
 }

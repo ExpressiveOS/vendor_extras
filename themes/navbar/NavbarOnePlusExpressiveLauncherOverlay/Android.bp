@@ -16,5 +16,5 @@ runtime_resource_overlay {
     name: "NavbarOnePlusExpressiveLauncherOverlay",
     product_specific: true,
     sdk_version: "current",
-    theme: "NavbarOnePlus",
+    theme: "NavbarOnePlusExpressiveLauncher",
 }

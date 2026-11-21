@@ -16,5 +16,5 @@ runtime_resource_overlay {
     name: "NavbarTecnoCamonExpressiveLauncherOverlay",
     product_specific: true,
     sdk_version: "current",
-    theme: "NavbarTecnoCamon",
+    theme: "NavbarTecnoCamonExpressiveLauncher",
 }

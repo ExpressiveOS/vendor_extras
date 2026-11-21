@@ -16,5 +16,5 @@ runtime_resource_overlay {
     name: "NavbarAsusExpressiveLauncherOverlay",
     product_specific: true,
     sdk_version: "current",
-    theme: "NavbarAsus",
+    theme: "NavbarAsusExpressiveLauncher",
 }

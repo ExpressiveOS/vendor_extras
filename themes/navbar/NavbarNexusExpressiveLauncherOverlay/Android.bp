@@ -16,5 +16,5 @@ runtime_resource_overlay {
     name: "NavbarNexusExpressiveLauncherOverlay",
     product_specific: true,
     sdk_version: "current",
-    theme: "NavbarNexus",
+    theme: "NavbarNexusExpressiveLauncher",
 }

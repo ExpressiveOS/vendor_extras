@@ -16,5 +16,5 @@ runtime_resource_overlay {
     name: "NavbarAndroidExpressiveLauncherOverlay",
     product_specific: true,
     sdk_version: "current",
-    theme: "NavbarAndroid",
+    theme: "NavbarAndroidExpressiveLauncher",
 }

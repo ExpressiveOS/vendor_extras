@@ -16,5 +16,5 @@ runtime_resource_overlay {
     name: "NavbarOneUiExpressiveLauncherOverlay",
     product_specific: true,
     sdk_version: "current",
-    theme: "NavbarOneUi",
+    theme: "NavbarOneUiExpressiveLauncher",
 }
