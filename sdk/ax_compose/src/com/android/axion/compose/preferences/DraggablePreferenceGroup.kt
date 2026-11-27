@@ -13,10 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.android.axion.compose.preferences
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -27,10 +30,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -49,6 +54,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.android.axion.compose.expressive.rememberExpressiveHaptics
+import com.android.axion.compose.expressive.rememberExpressiveReducedMotion
 import kotlin.math.roundToInt
 
 @Composable
@@ -66,16 +73,24 @@ fun <T> DraggablePreferenceGroup(
     contentBeforeItems: PreferenceGroupScope.() -> Unit = {},
 ) {
     val density = LocalDensity.current
+    val haptics = rememberExpressiveHaptics()
     val stepPx = remember(density) { with(density) { PreferenceTokens.DraggableStep.toPx() } }
     var draggedKey by remember { mutableStateOf<Any?>(null) }
     var draggedIndex by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val targetIndex = dragTargetIndex(draggedIndex, dragOffset, items.size, stepPx)
 
+    LaunchedEffect(targetIndex) {
+        if (draggedIndex != -1 && targetIndex != -1) {
+            haptics.performStepTick()
+        }
+    }
+
     fun startDrag(key: Any, index: Int) {
         draggedKey = key
         draggedIndex = index
         dragOffset = 0f
+        haptics.performGestureStart()
     }
 
     fun updateDragOffset(dragAmount: Float) {
@@ -93,6 +108,7 @@ fun <T> DraggablePreferenceGroup(
         draggedKey = null
         draggedIndex = -1
         dragOffset = 0f
+        haptics.performSheetSnap()
         if (fromIndex != -1 && fromIndex != toIndex) {
             onMove(fromIndex, toIndex)
         }
@@ -147,21 +163,38 @@ private fun <T> DraggablePreference(
     onItemDelete: ((T) -> Unit)?,
 ) {
     val density = LocalDensity.current
+    val reducedMotion = rememberExpressiveReducedMotion()
     val position = LocalPreferencePosition.current
     val shape = preferenceShape(position)
     val animatedDisplacement by animateFloatAsState(
         targetValue = displacedOffset,
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            MaterialTheme.motionScheme.fastSpatialSpec()
+        },
         label = "draggablePreferenceDisplacement",
     )
     val liftScale by animateFloatAsState(
-        targetValue = if (isDragging) 1.02f else 1f,
+        targetValue = if (isDragging && !reducedMotion) 1.02f else 1f,
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            MaterialTheme.motionScheme.fastSpatialSpec()
+        },
         label = "draggablePreferenceScale",
     )
     val liftElevation by animateDpAsState(
         targetValue = if (isDragging) 12.dp else 0.dp,
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            MaterialTheme.motionScheme.fastEffectsSpec()
+        },
         label = "draggablePreferenceElevation",
     )
     val liftElevationPx = with(density) { liftElevation.toPx() }
+
     @Composable
     fun DragHandle() {
         Icon(
@@ -213,7 +246,7 @@ private fun <T> DraggablePreference(
                         }
                     } else {
                         Modifier
-                    }
+                    },
                 ),
         )
     }

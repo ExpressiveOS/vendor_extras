@@ -34,40 +34,53 @@ val LocalPreferencePosition = compositionLocalOf { PreferencePosition.Single }
 object PreferenceTokens {
     val MinHeight: Dp = 72.dp
     val PaddingHorizontal: Dp = 16.dp
-    val PaddingVertical: Dp = 12.dp
+    val PaddingVertical: Dp = 14.dp
 
-    val CornerRadiusOuter: Dp = 20.dp
+    /** M3 Expressive outer segmented card corner radius (`24.dp`). */
+    val CornerRadiusOuter: Dp = 24.dp
+    /** M3 Expressive inner segmented item corner radius (`4.dp`). */
     val CornerRadiusInner: Dp = 4.dp
-    val CornerRadiusPill: Dp = 42.dp
+    /** Full M3 Expressive pill corner radius (`1000.dp`). */
+    val CornerRadiusPill: Dp = 1000.dp
+    /** M3 Expressive dialog & bottom-sheet corner radius (`28.dp`). */
+    val CornerRadiusSheet: Dp = 28.dp
+
+    /** M3 Expressive vertical gap between segmented preference items (`2.dp`). */
+    val ItemSpacing: Dp = 2.dp
 
     val IconFrameSize: Dp = 40.dp
     val IconSize: Dp = 24.dp
-    val IconSpacing: Dp = 12.dp
+    val IconSpacing: Dp = 16.dp
 
     val WidgetSpacing: Dp = 16.dp
-    val WidgetFrameMinWidth: Dp = 48.dp
+    val WidgetFrameMinWidth: Dp = 52.dp
 
     val DividerHeight: Dp = 40.dp
     val DividerWidth: Dp = 1.dp
     val DividerTrailingSpacing: Dp = 12.dp
 
     val SliderHorizontalPadding: Dp = 16.dp
-    val SliderBottomSpacing: Dp = 8.dp
+    val SliderBottomSpacing: Dp = 12.dp
+    val SliderTrackHeight: Dp = 20.dp
+    val SliderThumbWidth: Dp = 4.dp
+    val SliderThumbHeight: Dp = 36.dp
+    val SliderThumbTrackGap: Dp = 6.dp
+    val SliderTrackInsideCorner: Dp = 4.dp
 
-    val MainSwitchPaddingStart: Dp = 32.dp
+    val MainSwitchPaddingStart: Dp = 24.dp
     val MainSwitchPaddingEnd: Dp = 20.dp
-    val MainSwitchPaddingVertical: Dp = 16.dp
+    val MainSwitchPaddingVertical: Dp = 18.dp
 
-    val CardPaddingEnd: Dp = 12.dp
+    val CardPaddingEnd: Dp = 16.dp
 
     val CategoryPaddingStart: Dp = 16.dp
     val CategoryPaddingTop: Dp = 20.dp
     val CategoryPaddingBottom: Dp = 8.dp
 
-    val DialogItemPaddingHorizontal: Dp = 24.dp
-    val DialogItemPaddingVertical: Dp = 12.dp
+    val DialogItemPaddingHorizontal: Dp = 20.dp
+    val DialogItemPaddingVertical: Dp = 14.dp
 
-    val DraggableStep: Dp = 73.dp
+    val DraggableStep: Dp = 74.dp
 }
 
 fun preferencePosition(
@@ -78,7 +91,7 @@ fun preferencePosition(
     require(count > 0) { "Preference count must be positive" }
     require(index in 0 until count) { "Preference index must be within the preference count" }
     return when {
-        count == 1 -> PreferencePosition.Single
+        count == 1 -> if (firstIsMiddle) PreferencePosition.Bottom else PreferencePosition.Single
         index == 0 -> if (firstIsMiddle) PreferencePosition.Middle else PreferencePosition.Top
         index == count - 1 -> PreferencePosition.Bottom
         else -> PreferencePosition.Middle

@@ -9,4 +9,7 @@
     <string name="ax_color_picker_hex">HEX</string>
     <string name="ax_color_picker_cancel">Cancel</string>
     <string name="ax_color_picker_apply">Apply</string>
+    <string name="ax_dialog_cancel">Cancel</string>
+    <string name="ax_dialog_ok">OK</string>
+    <string name="ax_slider_value_label">Value</string>
 </resources>

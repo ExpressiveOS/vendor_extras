@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import com.android.axion.compose.expressive.rememberExpressiveHaptics
 
 @Composable
 fun CardPreference(
@@ -64,13 +66,14 @@ fun CardPreference(
     contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val haptics = rememberExpressiveHaptics()
     val contentAlpha = if (enabled) 1f else 0.38f
     val hasSummary = !summary.isNullOrEmpty()
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
+            .padding(vertical = 4.dp),
     ) {
         Row(
             modifier = Modifier
@@ -84,11 +87,14 @@ fun CardPreference(
                             interactionSource = interactionSource,
                             indication = ripple(),
                             enabled = enabled,
-                            onClick = onClick,
+                            onClick = {
+                                haptics.performConfirm()
+                                onClick()
+                            },
                         )
                     } else {
                         Modifier
-                    }
+                    },
                 )
                 .padding(
                     start = PreferenceTokens.PaddingHorizontal,
@@ -159,6 +165,7 @@ fun CardPreference(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (hasSummary) {
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = summary!!,
                         style = MaterialTheme.typography.bodyMedium,

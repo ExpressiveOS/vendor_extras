@@ -20,6 +20,7 @@ package com.android.axion.compose.theme
 import android.annotation.SuppressLint
 import android.content.Context
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -29,24 +30,68 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.DeviceFontFamilyName
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
+const val TABULAR_NUMS_FEATURE: String = "tnum"
+
+private const val GOOGLE_SANS_FLEX_FAMILY = "google-sans-flex"
+
+/**
+ * Canonical `google-sans-flex` variable [FontFamily] bound to the system `google-sans-flex`
+ * typeface across full Material 3 Expressive weight and italic stops (`W300`..`W800`).
+ */
+val GoogleSansFlexFontFamily: FontFamily = createNamedDeviceFontFamily(GOOGLE_SANS_FLEX_FAMILY)
+
+/**
+ * Returns a copy of this [TextStyle] with OpenType tabular numerals (`tnum`) enabled so live
+ * counters, sliders, battery percentages, and timers never jitter horizontally.
+ */
+fun TextStyle.withTabularNums(): TextStyle = copy(fontFeatureSettings = TABULAR_NUMS_FEATURE)
+
+/**
+ * Emphasized Material 3 Expressive tabular numeric [TextStyle] (`fontFeatureSettings = "tnum"`).
+ */
+@Composable
+fun EmphasizedTabularStyle(
+    base: TextStyle = MaterialTheme.typography.labelLargeEmphasized,
+): TextStyle = base.withTabularNums()
+
+private fun createNamedDeviceFontFamily(familyName: String): FontFamily {
+    val name = DeviceFontFamilyName(familyName)
+    return FontFamily(
+        Font(name, FontWeight.Light, FontStyle.Normal),
+        Font(name, FontWeight.Normal, FontStyle.Normal),
+        Font(name, FontWeight.Medium, FontStyle.Normal),
+        Font(name, FontWeight.SemiBold, FontStyle.Normal),
+        Font(name, FontWeight.Bold, FontStyle.Normal),
+        Font(name, FontWeight.ExtraBold, FontStyle.Normal),
+        Font(name, FontWeight.Normal, FontStyle.Italic),
+        Font(name, FontWeight.Medium, FontStyle.Italic),
+        Font(name, FontWeight.SemiBold, FontStyle.Italic),
+        Font(name, FontWeight.Bold, FontStyle.Italic),
+    )
+}
+
 private class AxionFontFamily(context: Context) {
-    private val brand = context.configFontFamily("config_headlineFontFamily", "config_headlineFontFamilyMedium")
-    private val plain = context.configFontFamily("config_bodyFontFamily", "config_bodyFontFamilyMedium")
+    private val brand: FontFamily =
+        context.configFontFamily("config_headlineFontFamily", "config_headlineFontFamilyMedium")
+            ?: GoogleSansFlexFontFamily
+    private val plain: FontFamily =
+        context.configFontFamily("config_bodyFontFamily", "config_bodyFontFamilyMedium")
+            ?: GoogleSansFlexFontFamily
 
     fun brand(
-        token: String,
         size: TextUnit,
         lineHeight: TextUnit,
         weight: FontWeight = FontWeight.Normal,
-        tracking: TextUnit = 0.02.em,
+        tracking: TextUnit = 0.em,
     ): TextStyle = expressiveStyle(
-        fontFamily = brand ?: variableFont("variable-$token"),
+        fontFamily = brand,
         fontWeight = weight,
         fontSize = size,
         lineHeight = lineHeight,
@@ -54,26 +99,25 @@ private class AxionFontFamily(context: Context) {
     )
 
     fun brandEmphasized(
-        token: String,
         size: TextUnit,
         lineHeight: TextUnit,
-        tracking: TextUnit = 0.02.em,
+        weight: FontWeight = FontWeight.Bold,
+        tracking: TextUnit = (-0.005).em,
     ): TextStyle = expressiveStyle(
-        fontFamily = brand ?: variableFont("variable-$token-emphasized"),
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = brand,
+        fontWeight = weight,
         fontSize = size,
         lineHeight = lineHeight,
         letterSpacing = tracking,
     )
 
     fun plain(
-        token: String,
         size: TextUnit,
         lineHeight: TextUnit,
         weight: FontWeight = FontWeight.Normal,
-        tracking: TextUnit = 0.02.em,
+        tracking: TextUnit = 0.01.em,
     ): TextStyle = expressiveStyle(
-        fontFamily = plain ?: variableFont("variable-$token"),
+        fontFamily = plain,
         fontWeight = weight,
         fontSize = size,
         lineHeight = lineHeight,
@@ -81,31 +125,38 @@ private class AxionFontFamily(context: Context) {
     )
 
     fun plainEmphasized(
-        token: String,
         size: TextUnit,
         lineHeight: TextUnit,
-        tracking: TextUnit = 0.02.em,
+        weight: FontWeight = FontWeight.SemiBold,
+        tracking: TextUnit = 0.005.em,
     ): TextStyle = expressiveStyle(
-        fontFamily = plain ?: variableFont("variable-$token-emphasized"),
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = plain,
+        fontWeight = weight,
         fontSize = size,
         lineHeight = lineHeight,
         letterSpacing = tracking,
     )
 
     companion object {
-        fun variableFont(name: String): FontFamily =
-            FontFamily(Font(DeviceFontFamilyName(name)))
-
         @SuppressLint("DiscouragedApi")
         private fun Context.configFontFamily(normalKey: String, mediumKey: String): FontFamily? {
             val normal = getAndroidConfig(normalKey)
             val medium = getAndroidConfig(mediumKey)
             if (normal.isEmpty() || medium.isEmpty()) return null
-            if (normal == "sans-serif" && medium == "sans-serif-medium") return null
+            if (normal == "sans-serif" && medium == "sans-serif-medium") {
+                return GoogleSansFlexFontFamily
+            }
+            if (normal == GOOGLE_SANS_FLEX_FAMILY && medium == GOOGLE_SANS_FLEX_FAMILY) {
+                return GoogleSansFlexFontFamily
+            }
+            val normalDevice = DeviceFontFamilyName(normal)
+            val mediumDevice = DeviceFontFamilyName(medium)
             return FontFamily(
-                Font(DeviceFontFamilyName(normal), FontWeight.Normal),
-                Font(DeviceFontFamilyName(medium), FontWeight.Medium),
+                Font(normalDevice, FontWeight.Light),
+                Font(normalDevice, FontWeight.Normal),
+                Font(mediumDevice, FontWeight.Medium),
+                Font(mediumDevice, FontWeight.SemiBold),
+                Font(mediumDevice, FontWeight.Bold),
             )
         }
 
@@ -122,7 +173,7 @@ private fun expressiveStyle(
     fontWeight: FontWeight,
     fontSize: TextUnit,
     lineHeight: TextUnit,
-    letterSpacing: TextUnit = 0.02.em,
+    letterSpacing: TextUnit = 0.em,
 ): TextStyle = TextStyle(
     fontFamily = fontFamily,
     fontWeight = fontWeight,
@@ -135,45 +186,45 @@ private fun expressiveStyle(
 private fun buildExpressiveTypography(context: Context): Typography {
     val f = AxionFontFamily(context)
     return Typography(
-        displayLarge = f.brand("display-large", 57.sp, 64.sp),
-        displayLargeEmphasized = f.brandEmphasized("display-large", 57.sp, 64.sp),
-        displayMedium = f.brand("display-medium", 45.sp, 52.sp),
-        displayMediumEmphasized = f.brandEmphasized("display-medium", 45.sp, 52.sp),
-        displaySmall = f.brand("display-small", 36.sp, 44.sp),
-        displaySmallEmphasized = f.brandEmphasized("display-small", 36.sp, 44.sp),
+        displayLarge = f.brand(57.sp, 64.sp, FontWeight.Normal, (-0.01).em),
+        displayLargeEmphasized = f.brandEmphasized(57.sp, 64.sp, FontWeight.Bold, (-0.015).em),
+        displayMedium = f.brand(45.sp, 52.sp, FontWeight.Normal, (-0.005).em),
+        displayMediumEmphasized = f.brandEmphasized(45.sp, 52.sp, FontWeight.Bold, (-0.01).em),
+        displaySmall = f.brand(36.sp, 44.sp, FontWeight.Normal, 0.em),
+        displaySmallEmphasized = f.brandEmphasized(36.sp, 44.sp, FontWeight.SemiBold, (-0.005).em),
 
-        headlineLarge = f.brand("headline-large", 32.sp, 40.sp),
-        headlineLargeEmphasized = f.brandEmphasized("headline-large", 32.sp, 40.sp),
-        headlineMedium = f.brand("headline-medium", 28.sp, 36.sp),
-        headlineMediumEmphasized = f.brandEmphasized("headline-medium", 28.sp, 36.sp),
-        headlineSmall = f.brand("headline-small", 24.sp, 32.sp),
-        headlineSmallEmphasized = f.brandEmphasized("headline-small", 24.sp, 32.sp),
+        headlineLarge = f.brand(32.sp, 40.sp, FontWeight.Normal, 0.em),
+        headlineLargeEmphasized = f.brandEmphasized(32.sp, 40.sp, FontWeight.Bold, (-0.005).em),
+        headlineMedium = f.brand(28.sp, 36.sp, FontWeight.Normal, 0.em),
+        headlineMediumEmphasized = f.brandEmphasized(28.sp, 36.sp, FontWeight.SemiBold, 0.em),
+        headlineSmall = f.brand(24.sp, 32.sp, FontWeight.Normal, 0.em),
+        headlineSmallEmphasized = f.brandEmphasized(24.sp, 32.sp, FontWeight.SemiBold, 0.em),
 
-        titleLarge = f.brand("title-large", 22.sp, 28.sp),
-        titleLargeEmphasized = f.brandEmphasized("title-large", 22.sp, 28.sp),
-        titleMedium = f.brand("title-medium", 16.sp, 24.sp, FontWeight.Medium),
-        titleMediumEmphasized = f.brandEmphasized("title-medium", 16.sp, 24.sp),
-        titleSmall = f.brand("title-small", 14.sp, 20.sp, FontWeight.Medium),
-        titleSmallEmphasized = f.brandEmphasized("title-small", 14.sp, 20.sp),
+        titleLarge = f.brand(22.sp, 28.sp, FontWeight.Medium, 0.em),
+        titleLargeEmphasized = f.brandEmphasized(22.sp, 28.sp, FontWeight.Bold, 0.em),
+        titleMedium = f.brand(16.sp, 24.sp, FontWeight.Medium, 0.005.em),
+        titleMediumEmphasized = f.brandEmphasized(16.sp, 24.sp, FontWeight.SemiBold, 0.005.em),
+        titleSmall = f.brand(14.sp, 20.sp, FontWeight.Medium, 0.005.em),
+        titleSmallEmphasized = f.brandEmphasized(14.sp, 20.sp, FontWeight.SemiBold, 0.005.em),
 
-        bodyLarge = f.plain("body-large", 16.sp, 24.sp),
-        bodyLargeEmphasized = f.plainEmphasized("body-large", 16.sp, 24.sp),
-        bodyMedium = f.plain("body-medium", 14.sp, 20.sp),
-        bodyMediumEmphasized = f.plainEmphasized("body-medium", 14.sp, 20.sp),
-        bodySmall = f.plain("body-small", 12.sp, 16.sp, tracking = 0.00833333.em),
-        bodySmallEmphasized = f.plainEmphasized("body-small", 12.sp, 16.sp),
+        bodyLarge = f.plain(16.sp, 24.sp, FontWeight.Normal, 0.01.em),
+        bodyLargeEmphasized = f.plainEmphasized(16.sp, 24.sp, FontWeight.Medium, 0.01.em),
+        bodyMedium = f.plain(14.sp, 20.sp, FontWeight.Normal, 0.015.em),
+        bodyMediumEmphasized = f.plainEmphasized(14.sp, 20.sp, FontWeight.Medium, 0.015.em),
+        bodySmall = f.plain(12.sp, 16.sp, FontWeight.Normal, 0.02.em),
+        bodySmallEmphasized = f.plainEmphasized(12.sp, 16.sp, FontWeight.Medium, 0.02.em),
 
-        labelLarge = f.plain("label-large", 14.sp, 20.sp, FontWeight.Medium),
-        labelLargeEmphasized = f.plainEmphasized("label-large", 14.sp, 20.sp),
-        labelMedium = f.plain("label-medium", 12.sp, 16.sp, FontWeight.Medium, 0.00833333.em),
-        labelMediumEmphasized = f.plainEmphasized("label-medium", 12.sp, 16.sp, tracking = 0.00833333.em),
-        labelSmall = f.plain("label-small", 11.sp, 16.sp, FontWeight.Medium, 0.00909091.em),
-        labelSmallEmphasized = f.plainEmphasized("label-small", 11.sp, 16.sp, tracking = 0.00909091.em),
+        labelLarge = f.plain(14.sp, 20.sp, FontWeight.Medium, 0.005.em),
+        labelLargeEmphasized = f.plainEmphasized(14.sp, 20.sp, FontWeight.SemiBold, 0.005.em),
+        labelMedium = f.plain(12.sp, 16.sp, FontWeight.Medium, 0.015.em),
+        labelMediumEmphasized = f.plainEmphasized(12.sp, 16.sp, FontWeight.SemiBold, 0.015.em),
+        labelSmall = f.plain(11.sp, 16.sp, FontWeight.Medium, 0.02.em),
+        labelSmallEmphasized = f.plainEmphasized(11.sp, 16.sp, FontWeight.SemiBold, 0.02.em),
     )
 }
 
 @Composable
 fun rememberAxionTypography(): Typography {
     val context = LocalContext.current
-    return remember { buildExpressiveTypography(context) }
+    return remember(context) { buildExpressiveTypography(context) }
 }

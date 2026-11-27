@@ -18,14 +18,19 @@
 
 package com.android.axion.compose.preferences
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -41,8 +46,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.android.axion.compose.expressive.rememberExpressiveHaptics
+import com.android.axion.compose.expressive.rememberExpressiveReducedMotion
 
 @Composable
 fun MainSwitchPreference(
@@ -54,28 +62,67 @@ fun MainSwitchPreference(
     enabled: Boolean = true,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val reducedMotion = rememberExpressiveReducedMotion()
+    val haptics = rememberExpressiveHaptics()
     val contentAlpha = if (enabled) 1f else 0.38f
     val hasSummary = !summary.isNullOrEmpty()
+
+    val targetCorner = when {
+        isPressed && enabled -> 18.dp
+        checked -> 48.dp
+        else -> PreferenceTokens.CornerRadiusOuter
+    }
+    val cornerRadius by animateDpAsState(
+        targetValue = targetCorner,
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            MaterialTheme.motionScheme.fastSpatialSpec()
+        },
+        label = "MainSwitchCornerMorph",
+    )
+
+    val containerColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+            checked -> MaterialTheme.colorScheme.primaryContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            MaterialTheme.motionScheme.defaultEffectsSpec()
+        },
+        label = "MainSwitchContainerColor",
+    )
+    val contentColor = if (checked) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp)
+            .padding(vertical = 8.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = PreferenceTokens.MinHeight)
-                .clip(RoundedCornerShape(PreferenceTokens.CornerRadiusPill))
-                .background(
-                    if (enabled) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                )
+                .clip(RoundedCornerShape(cornerRadius))
+                .background(containerColor)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = ripple(),
                     enabled = enabled,
-                ) { onCheckedChange(!checked) }
+                    role = Role.Switch,
+                ) {
+                    val next = !checked
+                    haptics.performToggle(next)
+                    onCheckedChange(next)
+                }
                 .padding(
                     start = PreferenceTokens.MainSwitchPaddingStart,
                     end = PreferenceTokens.MainSwitchPaddingEnd,
@@ -92,15 +139,16 @@ fun MainSwitchPreference(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMediumEmphasized,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = contentColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (hasSummary) {
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = summary!!,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentColor.copy(alpha = 0.85f),
                         maxLines = 5,
                         overflow = TextOverflow.Ellipsis,
                     )

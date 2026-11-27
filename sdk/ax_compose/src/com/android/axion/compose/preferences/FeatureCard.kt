@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
 package com.android.axion.compose.preferences
 
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,9 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.android.axion.compose.expressive.rememberExpressiveHaptics
 
 @Composable
 fun FeatureCard(
@@ -46,12 +48,13 @@ fun FeatureCard(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     enabled: Boolean = true,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceBright,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     selectedContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     illustrationColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     selectedIllustrationColor: Color = MaterialTheme.colorScheme.primary,
     illustration: @Composable BoxScope.() -> Unit,
 ) {
+    val haptics = rememberExpressiveHaptics()
     val resolvedContainer = if (selected) selectedContainerColor else containerColor
     val resolvedIllustration = if (selected) selectedIllustrationColor else illustrationColor
     val contentColor = if (selected) {
@@ -66,9 +69,12 @@ fun FeatureCard(
     }
     Surface(
         modifier = modifier.fillMaxHeight(),
-        shape = RoundedCornerShape(28.dp),
+        shape = ExpressiveShapes.large,
         color = resolvedContainer,
-        onClick = onClick,
+        onClick = {
+            haptics.performToggle(!selected)
+            onClick()
+        },
         enabled = enabled,
     ) {
         Column(
@@ -80,7 +86,7 @@ fun FeatureCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(80.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(resolvedIllustration),
                 contentAlignment = Alignment.Center,
                 content = illustration,
@@ -88,8 +94,7 @@ fun FeatureCard(
             Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleSmallEmphasized,
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

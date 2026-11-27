@@ -17,20 +17,21 @@
 package com.android.axion.compose.preferences
 
 import android.graphics.drawable.Drawable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.android.axion.compose.expressive.rememberExpressiveHaptics
 
 @Composable
 fun PrimarySwitchPreference(
@@ -49,6 +50,8 @@ fun PrimarySwitchPreference(
     iconBackgroundColor: Color? = null,
     position: PreferencePosition = LocalPreferencePosition.current,
 ) {
+    val haptics = rememberExpressiveHaptics()
+
     BasePreference(
         title = title,
         summary = summary,
@@ -62,18 +65,23 @@ fun PrimarySwitchPreference(
         modifier = modifier.combinedClickable(
             enabled = enabled,
             onClick = onClick,
-            onLongClick = onLongClick,
+            onLongClick = if (onLongClick != null) {
+                {
+                    haptics.performLongPress()
+                    onLongClick()
+                }
+            } else {
+                null
+            },
         ),
         widget = {
-            VerticalDivider(
-                modifier = Modifier
-                    .height(PreferenceTokens.DividerHeight)
-                    .width(PreferenceTokens.DividerWidth),
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-            Spacer(modifier = Modifier.width(PreferenceTokens.DividerTrailingSpacing))
+            // Tonal pill capsule separates the secondary switch target cleanly without legacy 1dp hairline dividers.
             Box(
-                modifier = Modifier.widthIn(min = PreferenceTokens.WidgetFrameMinWidth),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .widthIn(min = PreferenceTokens.WidgetFrameMinWidth),
                 contentAlignment = Alignment.Center,
             ) {
                 ExpressiveSwitch(

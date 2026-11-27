@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
 package com.android.axion.compose.scaffold
 
@@ -22,6 +23,7 @@ import androidx.compose.animation.core.DecayAnimationSpec
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.animateTo
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -37,7 +39,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
@@ -79,13 +81,14 @@ import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isUnspecified
 import androidx.compose.ui.unit.lerp as lerpComposeTextUnit
 import androidx.compose.ui.util.lerp
+import com.android.axion.compose.expressive.rememberExpressiveHaptics
+import com.android.axion.compose.expressive.rememberExpressiveReducedMotion
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -109,11 +112,18 @@ fun AxionScaffold(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
     collapsedByDefault: Boolean = true,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val reducedMotion = rememberExpressiveReducedMotion()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        snapAnimationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            MaterialTheme.motionScheme.defaultSpatialSpec()
+        },
+    )
 
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -138,8 +148,8 @@ fun AxionScaffold(
 fun AxionPinnedTopAppBar(
     title: String,
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
-    scrolledContainerColor: Color = containerColor,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    scrolledContainerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     titleContentColor: Color = MaterialTheme.colorScheme.onSurface,
     navigationIconContentColor: Color = MaterialTheme.colorScheme.onSurface,
     actionIconContentColor: Color = MaterialTheme.colorScheme.primary,
@@ -155,7 +165,7 @@ fun AxionPinnedTopAppBar(
                 Text(
                     text = title,
                     modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -181,11 +191,12 @@ fun AxionLargeTopAppBar(
     scrollBehavior: TopAppBarScrollBehavior,
     modifier: Modifier = Modifier,
     collapsedByDefault: Boolean = false,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
     navigationIcon: @Composable () -> Unit = {},
     titleContent: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    val reducedMotion = rememberExpressiveReducedMotion()
     val colors = AxionTopAppBarColors(
         containerColor = containerColor,
         scrolledContainerColor = containerColor,
@@ -237,10 +248,11 @@ fun AxionLargeTopAppBar(
                 },
                 onDragStopped = { velocity ->
                     settleAppBar(
-                        scrollBehavior.state,
-                        velocity,
-                        scrollBehavior.flingAnimationSpec,
-                        scrollBehavior.snapAnimationSpec,
+                        state = scrollBehavior.state,
+                        velocity = velocity,
+                        flingAnimationSpec = scrollBehavior.flingAnimationSpec,
+                        snapAnimationSpec = scrollBehavior.snapAnimationSpec,
+                        reducedMotion = reducedMotion,
                     )
                 },
             )
@@ -264,7 +276,7 @@ fun AxionLargeTopAppBar(
             .then(appBarDragModifier)
             .drawBehind { drawRect(color = appBarContainerColor) }
             .semantics { isTraversalGroup = true }
-            .pointerInput(Unit) {}
+            .pointerInput(Unit) {},
     ) {
         Layout(
             content = {
@@ -284,7 +296,7 @@ fun AxionLargeTopAppBar(
                             LocalDensity provides Density(
                                 density = density.density,
                                 fontScale = 1f,
-                            )
+                            ),
                         ) {
                             Text(
                                 text = title,
@@ -330,8 +342,8 @@ fun AxionLargeTopAppBar(
             )
             val titleHorizontalPaddingPx = interpolatedPaddingStartPx + density.run { TitlePaddingEnd.toPx() }
             val titleMaxWidth = (constraints.maxWidth -
-                    collapsedFraction * actionIconsPlaceable.width -
-                    titleHorizontalPaddingPx)
+                collapsedFraction * actionIconsPlaceable.width -
+                titleHorizontalPaddingPx)
                 .roundToInt()
                 .coerceAtLeast(0)
 
@@ -423,16 +435,21 @@ fun ExpressiveBackButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptics = rememberExpressiveHaptics()
     FilledTonalIconButton(
-        onClick = onClick,
+        onClick = {
+            haptics.performStepTick()
+            onClick()
+        },
         modifier = modifier,
         shape = IconButtonDefaults.smallRoundShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ),
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
             contentDescription = "Back",
         )
     }
@@ -441,7 +458,14 @@ fun ExpressiveBackButton(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun rememberCollapsedScrollBehavior(): TopAppBarScrollBehavior {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val reducedMotion = rememberExpressiveReducedMotion()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        snapAnimationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            MaterialTheme.motionScheme.defaultSpatialSpec()
+        },
+    )
     CollapseOnFirstComposition(scrollBehavior)
     return scrollBehavior
 }
@@ -465,15 +489,20 @@ private suspend fun settleAppBar(
     velocity: Float,
     flingAnimationSpec: DecayAnimationSpec<Float>?,
     snapAnimationSpec: AnimationSpec<Float>?,
+    reducedMotion: Boolean,
 ): Velocity {
     if (state.collapsedFraction < 0.01f || state.collapsedFraction == 1f) {
+        return Velocity.Zero
+    }
+    if (reducedMotion) {
+        state.heightOffset = if (state.collapsedFraction < 0.5f) 0f else state.heightOffsetLimit
         return Velocity.Zero
     }
     var remainingVelocity = velocity
     if (flingAnimationSpec != null && abs(velocity) > 1f) {
         var lastValue = 0f
         AnimationState(initialValue = 0f, initialVelocity = velocity).animateDecay(
-            flingAnimationSpec
+            flingAnimationSpec,
         ) {
             val delta = value - lastValue
             val initialHeightOffset = state.heightOffset

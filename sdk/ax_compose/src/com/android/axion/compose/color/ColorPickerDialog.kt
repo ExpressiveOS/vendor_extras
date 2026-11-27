@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
 package com.android.axion.compose.color
 
@@ -32,7 +33,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
@@ -42,22 +42,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -65,6 +69,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -73,11 +78,20 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.android.axion.compose.R
+import com.android.axion.compose.expressive.ExpressiveHaptics
+import com.android.axion.compose.expressive.rememberExpressiveBlurActive
+import com.android.axion.compose.expressive.rememberExpressiveHaptics
+import com.android.axion.compose.expressive.setupExpressiveWindowBlur
+import com.android.axion.compose.preferences.ExpressiveShapes
+import com.android.axion.compose.theme.EmphasizedTabularStyle
+import kotlin.math.roundToInt
 
-private val DialogMaxWidth = 360.dp
-private val PreviewHeight = 72.dp
-private val SliderHeight = 44.dp
+private val DialogMaxWidth = 380.dp
+private val PreviewHeight = 80.dp
+private val SliderHeight = 36.dp
 private val PresetSwatchSize = 24.dp
 
 data class ColorPickerPreset(
@@ -112,6 +126,7 @@ fun ColorPickerDialog(
     val resolvedCancelLabel = cancelLabel ?: stringResource(R.string.ax_color_picker_cancel)
     val resolvedApplyLabel = applyLabel ?: stringResource(R.string.ax_color_picker_apply)
     val colors = MaterialTheme.colorScheme
+    val haptics = rememberExpressiveHaptics()
 
     var selectedColor by remember { mutableStateOf(initialColor) }
     var hue by remember { mutableFloatStateOf(0f) }
@@ -142,10 +157,21 @@ fun ColorPickerDialog(
         syncFromColor(initialColor, updateHex = true)
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        val blurActive = rememberExpressiveBlurActive()
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        LaunchedEffect(dialogWindow, blurActive) {
+            dialogWindow?.setupExpressiveWindowBlur(enabled = blurActive)
+        }
+
         Surface(
-            modifier = modifier.fillMaxWidth(0.9f).widthIn(max = DialogMaxWidth),
-            shape = MaterialTheme.shapes.extraLarge,
+            modifier = modifier
+                .fillMaxWidth(0.9f)
+                .widthIn(max = DialogMaxWidth),
+            shape = ExpressiveShapes.extraLarge,
             color = colors.surfaceContainerHigh,
         ) {
             Column(
@@ -155,7 +181,7 @@ fun ColorPickerDialog(
             ) {
                 Text(
                     text = resolvedTitle,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
                     color = colors.onSurface,
                 )
 
@@ -165,16 +191,30 @@ fun ColorPickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(PreviewHeight)
-                        .clip(MaterialTheme.shapes.large)
+                        .clip(ExpressiveShapes.large)
                         .background(selectedColor)
-                        .border(1.dp, colors.outlineVariant, MaterialTheme.shapes.large),
-                )
+                        .border(1.dp, colors.outlineVariant, ExpressiveShapes.large)
+                        .padding(12.dp),
+                    contentAlignment = Alignment.BottomEnd,
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.surfaceContainerHighest.copy(alpha = 0.88f),
+                        contentColor = colors.onSurface,
+                    ) {
+                        Text(
+                            text = "#${selectedColor.toHexString()}",
+                            style = EmphasizedTabularStyle(MaterialTheme.typography.labelMediumEmphasized),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
 
                 if (presets.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = resolvedDefaultsLabel,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLargeEmphasized,
                         color = colors.onSurfaceVariant,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -183,7 +223,10 @@ fun ColorPickerDialog(
                             ColorPresetChip(
                                 preset = preset,
                                 selected = preset.color.toArgb() == selectedColor.toArgb(),
-                                onClick = { syncFromColor(preset.color, updateHex = true) },
+                                onClick = {
+                                    haptics.performToggle(true)
+                                    syncFromColor(preset.color, updateHex = true)
+                                },
                             )
                         }
                     }
@@ -191,9 +234,13 @@ fun ColorPickerDialog(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                ColorSliderLabel(resolvedHueLabel)
+                ColorSliderLabel(
+                    label = resolvedHueLabel,
+                    valueText = "${hue.roundToInt()}°",
+                )
                 HuePicker(
                     hue = hue,
+                    haptics = haptics,
                     onHueChange = { value ->
                         hue = value
                         syncFromHsv()
@@ -202,9 +249,13 @@ fun ColorPickerDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                ColorSliderLabel(resolvedSaturationLabel)
+                ColorSliderLabel(
+                    label = resolvedSaturationLabel,
+                    valueText = "${(saturation * 100f).roundToInt()}%",
+                )
                 ColorComponentSlider(
                     value = saturation,
+                    haptics = haptics,
                     onValueChange = { value ->
                         saturation = value
                         syncFromHsv()
@@ -215,9 +266,13 @@ fun ColorPickerDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                ColorSliderLabel(resolvedBrightnessLabel)
+                ColorSliderLabel(
+                    label = resolvedBrightnessLabel,
+                    valueText = "${(brightness * 100f).roundToInt()}%",
+                )
                 ColorComponentSlider(
                     value = brightness,
+                    haptics = haptics,
                     onValueChange = { value ->
                         brightness = value
                         syncFromHsv()
@@ -251,6 +306,8 @@ fun ColorPickerDialog(
                     label = { Text(resolvedHexLabel) },
                     prefix = { Text("#") },
                     singleLine = true,
+                    textStyle = EmphasizedTabularStyle(MaterialTheme.typography.bodyLarge),
+                    shape = ExpressiveShapes.medium,
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Characters,
                         keyboardType = KeyboardType.Ascii,
@@ -258,19 +315,34 @@ fun ColorPickerDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(22.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = onDismiss) {
-                        Text(resolvedCancelLabel)
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = CircleShape,
+                    ) {
+                        Text(
+                            text = resolvedCancelLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(onClick = { onColorSelected(selectedColor) }) {
-                        Text(resolvedApplyLabel)
+                    Button(
+                        onClick = {
+                            haptics.performConfirm()
+                            onColorSelected(selectedColor)
+                        },
+                        shape = CircleShape,
+                    ) {
+                        Text(
+                            text = resolvedApplyLabel,
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                        )
                     }
                 }
             }
@@ -289,7 +361,10 @@ private fun ColorPresetChip(
         shape = CircleShape,
         color = if (selected) colors.primaryContainer else colors.surfaceContainerHighest,
         contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface,
-        border = BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant),
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) colors.primary else colors.outlineVariant,
+        ),
     ) {
         Row(
             modifier = Modifier
@@ -314,25 +389,42 @@ private fun ColorPresetChip(
 }
 
 @Composable
-private fun ColorSliderLabel(label: String) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(bottom = 8.dp),
-    )
+private fun ColorSliderLabel(label: String, valueText: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = valueText,
+            style = EmphasizedTabularStyle(MaterialTheme.typography.labelMediumEmphasized),
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
 }
 
 @Composable
-private fun HuePicker(hue: Float, onHueChange: (Float) -> Unit) {
+private fun HuePicker(
+    hue: Float,
+    haptics: ExpressiveHaptics,
+    onHueChange: (Float) -> Unit,
+) {
     val selectorColor = MaterialTheme.colorScheme.surface
-    val selectorOutlineColor = MaterialTheme.colorScheme.outline
+    val selectorOutlineColor = MaterialTheme.colorScheme.onSurface
+    var lastBucket by remember { mutableIntStateOf((hue / 18f).roundToInt()) }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(SliderHeight)
-            .clip(MaterialTheme.shapes.extraLarge),
+            .clip(CircleShape),
     ) {
         Canvas(
             modifier = Modifier
@@ -340,12 +432,23 @@ private fun HuePicker(hue: Float, onHueChange: (Float) -> Unit) {
                 .pointerInput(Unit) {
                     detectDragGestures(
                         onDragStart = { offset ->
-                            onHueChange((offset.x / size.width * 360f).coerceIn(0f, 360f))
+                            val next = (offset.x / size.width * 360f).coerceIn(0f, 360f)
+                            lastBucket = (next / 18f).roundToInt()
+                            haptics.performStepTick()
+                            onHueChange(next)
                         },
                         onDrag = { change, _ ->
-                            onHueChange(
-                                (change.position.x / size.width * 360f).coerceIn(0f, 360f)
-                            )
+                            val next = (change.position.x / size.width * 360f).coerceIn(0f, 360f)
+                            val bucket = (next / 18f).roundToInt()
+                            if (bucket != lastBucket) {
+                                lastBucket = bucket
+                                if (next <= 0f || next >= 360f) {
+                                    haptics.performBoundaryBump()
+                                } else {
+                                    haptics.performStepTick()
+                                }
+                            }
+                            onHueChange(next)
                             change.consume()
                         },
                     )
@@ -361,8 +464,8 @@ private fun HuePicker(hue: Float, onHueChange: (Float) -> Unit) {
                         Color.hsv(240f, 1f, 1f),
                         Color.hsv(300f, 1f, 1f),
                         Color.hsv(360f, 1f, 1f),
-                    )
-                )
+                    ),
+                ),
             )
             drawSliderSelector(
                 center = Offset((hue / 360f) * size.width, size.height / 2f),
@@ -376,18 +479,20 @@ private fun HuePicker(hue: Float, onHueChange: (Float) -> Unit) {
 @Composable
 private fun ColorComponentSlider(
     value: Float,
+    haptics: ExpressiveHaptics,
     onValueChange: (Float) -> Unit,
     startColor: Color,
     endColor: Color,
 ) {
     val selectorColor = MaterialTheme.colorScheme.surface
-    val selectorOutlineColor = MaterialTheme.colorScheme.outline
+    val selectorOutlineColor = MaterialTheme.colorScheme.onSurface
+    var lastBucket by remember { mutableIntStateOf((value * 20f).roundToInt()) }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(SliderHeight)
-            .clip(MaterialTheme.shapes.extraLarge),
+            .clip(CircleShape),
     ) {
         Canvas(
             modifier = Modifier
@@ -395,10 +500,23 @@ private fun ColorComponentSlider(
                 .pointerInput(Unit) {
                     detectDragGestures(
                         onDragStart = { offset ->
-                            onValueChange((offset.x / size.width).coerceIn(0f, 1f))
+                            val next = (offset.x / size.width).coerceIn(0f, 1f)
+                            lastBucket = (next * 20f).roundToInt()
+                            haptics.performStepTick()
+                            onValueChange(next)
                         },
                         onDrag = { change, _ ->
-                            onValueChange((change.position.x / size.width).coerceIn(0f, 1f))
+                            val next = (change.position.x / size.width).coerceIn(0f, 1f)
+                            val bucket = (next * 20f).roundToInt()
+                            if (bucket != lastBucket) {
+                                lastBucket = bucket
+                                if (next <= 0f || next >= 1f) {
+                                    haptics.performBoundaryBump()
+                                } else {
+                                    haptics.performStepTick()
+                                }
+                            }
+                            onValueChange(next)
                             change.consume()
                         },
                     )
@@ -419,16 +537,24 @@ private fun DrawScope.drawSliderSelector(
     fillColor: Color,
     outlineColor: Color,
 ) {
-    val selectorCenter = Offset(center.x.coerceIn(0f, size.width), center.y)
-    drawCircle(
+    val pillWidth = 8.dp.toPx()
+    val pillHeight = size.height - 6.dp.toPx()
+    val clampedX = center.x.coerceIn(pillWidth / 2f + 2.dp.toPx(), size.width - pillWidth / 2f - 2.dp.toPx())
+    val topLeft = Offset(clampedX - pillWidth / 2f, (size.height - pillHeight) / 2f)
+    val pillSize = Size(pillWidth, pillHeight)
+    val cornerRadius = CornerRadius(pillWidth / 2f, pillWidth / 2f)
+
+    drawRoundRect(
         color = fillColor,
-        radius = 11.dp.toPx(),
-        center = selectorCenter,
+        topLeft = topLeft,
+        size = pillSize,
+        cornerRadius = cornerRadius,
     )
-    drawCircle(
+    drawRoundRect(
         color = outlineColor,
-        radius = 11.dp.toPx(),
-        center = selectorCenter,
+        topLeft = topLeft,
+        size = pillSize,
+        cornerRadius = cornerRadius,
         style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
     )
 }

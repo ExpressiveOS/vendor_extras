@@ -20,7 +20,7 @@ import android.graphics.drawable.Drawable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.android.axion.compose.expressive.rememberExpressiveHaptics
 
 @Composable
 fun ClickablePreference(
@@ -47,6 +48,8 @@ fun ClickablePreference(
     position: PreferencePosition = LocalPreferencePosition.current,
     enlargeTitle: Boolean = false,
 ) {
+    val haptics = rememberExpressiveHaptics()
+
     BasePreference(
         title = title,
         summary = summary,
@@ -58,11 +61,22 @@ fun ClickablePreference(
         iconBackgroundColor = iconBackgroundColor,
         position = position,
         enlargeTitle = enlargeTitle,
-        modifier = modifier.combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
+        modifier = modifier.combinedClickable(
+            enabled = enabled,
+            onClick = onClick,
+            onLongClick = if (onLongClick != null) {
+                {
+                    haptics.performLongPress()
+                    onLongClick()
+                }
+            } else {
+                null
+            },
+        ),
         widget = if (showExternalIcon) {
             {
                 Icon(
-                    imageVector = @Suppress("DEPRECATION") Icons.Outlined.OpenInNew,
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -70,6 +84,8 @@ fun ClickablePreference(
                         .alpha(if (enabled) 1f else 0.38f),
                 )
             }
-        } else null,
+        } else {
+            null
+        },
     )
 }

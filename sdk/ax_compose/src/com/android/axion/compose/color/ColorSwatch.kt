@@ -13,9 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
 package com.android.axion.compose.color
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,8 +27,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +41,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
+import com.android.axion.compose.expressive.rememberExpressiveHaptics
+import com.android.axion.compose.expressive.rememberExpressiveReducedMotion
 
 @Composable
 fun AxSplitColorSwatch(
@@ -161,18 +169,41 @@ private fun AxColorSwatchFrame(
     size: Dp,
     content: @Composable () -> Unit,
 ) {
+    val reducedMotion = rememberExpressiveReducedMotion()
+    val haptics = rememberExpressiveHaptics()
+    val cornerRadius by animateDpAsState(
+        targetValue = if (selected) size * 0.32f else size * 0.5f,
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            MaterialTheme.motionScheme.fastSpatialSpec()
+        },
+        label = "AxColorSwatchCorner",
+    )
+    val frameShape = RoundedCornerShape(cornerRadius)
     val borderColor = if (selected) {
         MaterialTheme.colorScheme.primary
     } else {
         MaterialTheme.colorScheme.outlineVariant
     }
+
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .border(if (selected) 3.dp else 1.dp, borderColor, CircleShape)
-            .clip(CircleShape),
+            .clip(frameShape)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        onClick = {
+                            haptics.performToggle(true)
+                            onClick()
+                        },
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .border(if (selected) 3.dp else 1.dp, borderColor, frameShape),
         contentAlignment = Alignment.Center,
     ) {
         content()

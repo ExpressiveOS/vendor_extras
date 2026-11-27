@@ -20,6 +20,7 @@ package com.android.axion.compose.preferences
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -52,6 +54,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.android.axion.compose.expressive.rememberExpressiveHaptics
+import com.android.axion.compose.expressive.rememberExpressiveReducedMotion
 
 interface PreferenceGroupScope {
     fun item(content: @Composable () -> Unit)
@@ -74,26 +78,30 @@ fun PreferenceGroup(
     title: String? = null,
     collapsible: Boolean = false,
     initiallyExpanded: Boolean = true,
-    spacing: Dp = 1.dp,
+    spacing: Dp = PreferenceTokens.ItemSpacing,
     content: PreferenceGroupScope.() -> Unit
 ) {
     val scope = PreferenceGroupScopeImpl()
     scope.content()
     val items: List<@Composable () -> Unit> = scope.getItems()
 
+    val reducedMotion = rememberExpressiveReducedMotion()
+    val haptics = rememberExpressiveHaptics()
     var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            MaterialTheme.motionScheme.fastSpatialSpec()
+        },
         label = "chevron",
     )
 
-    val containerModifier = modifier
-
-    Column(modifier = containerModifier) {
+    Column(modifier = modifier) {
         if (title != null) {
             if (collapsible) {
-                val titleShape = if (expanded) {
+                val titleShape = if (expanded && items.isNotEmpty()) {
                     RoundedCornerShape(
                         topStart = PreferenceTokens.CornerRadiusOuter,
                         topEnd = PreferenceTokens.CornerRadiusOuter,
@@ -105,11 +113,15 @@ fun PreferenceGroup(
                 }
                 Row(
                     modifier = Modifier
-                        .padding(bottom = if (expanded) 1.dp else 0.dp)
+                        .padding(bottom = if (expanded && items.isNotEmpty()) spacing else 0.dp)
                         .fillMaxWidth()
                         .clip(titleShape)
-                        .background(MaterialTheme.colorScheme.surfaceBright)
-                        .clickable { expanded = !expanded }
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .clickable {
+                            val next = !expanded
+                            haptics.performToggle(next)
+                            expanded = next
+                        }
                         .padding(
                             start = PreferenceTokens.PaddingHorizontal,
                             end = PreferenceTokens.PaddingHorizontal,
@@ -126,16 +138,16 @@ fun PreferenceGroup(
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(360.dp))
+                            .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.secondaryContainer)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ExpandMore,
                             contentDescription = if (expanded) "Collapse" else "Expand",
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier
-                                .size(16.dp)
+                                .size(18.dp)
                                 .graphicsLayer { rotationZ = chevronRotation },
                         )
                     }
@@ -151,23 +163,36 @@ fun PreferenceGroup(
                             start = PreferenceTokens.CategoryPaddingStart,
                             bottom = PreferenceTokens.CategoryPaddingBottom,
                             top = PreferenceTokens.CategoryPaddingTop,
-                        )
+                        ),
                 )
             }
         }
 
         if (collapsible) {
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                PreferenceGroupContent(
-                    items = items,
-                    collapsible = true,
-                    hasTitle = title != null,
-                    spacing = spacing,
-                )
+            if (reducedMotion) {
+                if (expanded) {
+                    PreferenceGroupContent(
+                        items = items,
+                        collapsible = true,
+                        hasTitle = title != null,
+                        spacing = spacing,
+                    )
+                }
+            } else {
+                AnimatedVisibility(
+                    visible = expanded,
+                    enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                        fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                    exit = shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) +
+                        fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                ) {
+                    PreferenceGroupContent(
+                        items = items,
+                        collapsible = true,
+                        hasTitle = title != null,
+                        spacing = spacing,
+                    )
+                }
             }
         } else {
             PreferenceGroupContent(
@@ -187,16 +212,16 @@ private fun PreferenceGroupContent(
     hasTitle: Boolean,
     spacing: Dp,
 ) {
+    if (items.isEmpty()) return
     Column(
-        verticalArrangement = Arrangement.spacedBy(spacing)
+        verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         items.forEachIndexed { index, composable ->
-            val position =
-                preferencePosition(
-                    index = index,
-                    count = items.size,
-                    firstIsMiddle = collapsible && hasTitle,
-                )
+            val position = preferencePosition(
+                index = index,
+                count = items.size,
+                firstIsMiddle = collapsible && hasTitle,
+            )
             CompositionLocalProvider(LocalPreferencePosition provides position) {
                 composable()
             }

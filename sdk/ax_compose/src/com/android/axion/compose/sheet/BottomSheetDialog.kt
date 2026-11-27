@@ -13,16 +13,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package com.android.axion.compose.sheet
 
 import android.content.res.Configuration
 import android.view.Gravity
-import android.view.Window
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
@@ -47,7 +47,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -58,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
@@ -75,25 +78,24 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import com.android.axion.compose.expressive.rememberExpressiveBlurActive
+import com.android.axion.compose.expressive.rememberExpressiveHaptics
+import com.android.axion.compose.expressive.rememberExpressiveReducedMotion
+import com.android.axion.compose.expressive.setupExpressiveWindowBlur
+import com.android.axion.compose.preferences.PreferenceTokens
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
-private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-private val SheetSpring: AnimationSpec<Float> = spring(
-    dampingRatio = Spring.DampingRatioLowBouncy,
-    stiffness = Spring.StiffnessMediumLow,
+private val SheetShape = RoundedCornerShape(
+    topStart = PreferenceTokens.CornerRadiusSheet,
+    topEnd = PreferenceTokens.CornerRadiusSheet,
 )
-private val DismissSpring: AnimationSpec<Float> = spring(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessMedium,
-)
-private const val SCRIM_ALPHA = 0.32f
+private const val SCRIM_ALPHA = 0.36f
 
 private enum class SheetAnchor { EXPANDED, DISMISSED }
 
@@ -101,22 +103,41 @@ private enum class SheetAnchor { EXPANDED, DISMISSED }
 fun BottomSheetDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     heightFraction: Float = 0f,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    val reducedMotion = rememberExpressiveReducedMotion()
+    val haptics = rememberExpressiveHaptics()
+
+    val enterSpec: AnimationSpec<Float> = if (reducedMotion) {
+        snap()
+    } else {
+        MaterialTheme.motionScheme.defaultSpatialSpec()
+    }
+    val dismissSpec: AnimationSpec<Float> = if (reducedMotion) {
+        snap()
+    } else {
+        MaterialTheme.motionScheme.defaultEffectsSpec()
+    }
+
     val draggableState = remember {
         AnchoredDraggableState(initialValue = SheetAnchor.EXPANDED)
     }
-    val enterOffset = remember { Animatable(1f) }
+    val enterOffset = remember { Animatable(if (reducedMotion) 0f else 1f) }
     var anchorsInitialized by remember { mutableStateOf(false) }
 
-    val animatedDismiss: () -> Unit = remember(draggableState) {
+    val animatedDismiss: () -> Unit = remember(draggableState, reducedMotion, dismissSpec) {
         {
             scope.launch {
-                draggableState.animateTo(SheetAnchor.DISMISSED, DismissSpring)
+                haptics.performSheetSnap()
+                if (reducedMotion) {
+                    draggableState.snapTo(SheetAnchor.DISMISSED)
+                } else {
+                    draggableState.animateTo(SheetAnchor.DISMISSED, dismissSpec)
+                }
             }
         }
     }
@@ -128,6 +149,7 @@ fun BottomSheetDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        val blurActive = rememberExpressiveBlurActive()
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
         dialogWindow?.apply {
             setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
@@ -139,13 +161,17 @@ fun BottomSheetDialog(
             setWindowAnimations(0)
             addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
             attributes = attributes.also { it.fitInsetsSides = 0 }
+            @Suppress("DEPRECATION")
             statusBarColor = Color.Transparent.toArgb()
+        }
+        LaunchedEffect(dialogWindow, blurActive) {
+            dialogWindow?.setupExpressiveWindowBlur(enabled = blurActive)
         }
 
         val flingBehavior = AnchoredDraggableDefaults.flingBehavior(
             state = draggableState,
             positionalThreshold = { with(density) { 56.dp.toPx() } },
-            animationSpec = DismissSpring,
+            animationSpec = dismissSpec,
         )
 
         val nestedScrollConnection = remember(draggableState, flingBehavior) {
@@ -155,7 +181,10 @@ fun BottomSheetDialog(
         LaunchedEffect(draggableState) {
             snapshotFlow { draggableState.currentValue }
                 .filter { it == SheetAnchor.DISMISSED }
-                .collect { onDismiss() }
+                .collect {
+                    haptics.performSheetSnap()
+                    onDismiss()
+                }
         }
 
         BoxWithConstraints(
@@ -169,7 +198,7 @@ fun BottomSheetDialog(
                         indication = null,
                         interactionSource = remember { MutableInteractionSource() },
                         onClick = animatedDismiss,
-                    )
+                    ),
             )
 
             val maxHeightMod = if (heightFraction > 0f) {
@@ -190,11 +219,17 @@ fun BottomSheetDialog(
                             DraggableAnchors {
                                 SheetAnchor.EXPANDED at 0f
                                 SheetAnchor.DISMISSED at size.height.toFloat()
-                            }
+                            },
                         )
                         if (!anchorsInitialized) {
                             anchorsInitialized = true
-                            scope.launch { enterOffset.animateTo(0f, SheetSpring) }
+                            scope.launch {
+                                if (reducedMotion) {
+                                    enterOffset.snapTo(0f)
+                                } else {
+                                    enterOffset.animateTo(0f, enterSpec)
+                                }
+                            }
                         }
                     }
                     .offset {
@@ -204,7 +239,9 @@ fun BottomSheetDialog(
                             .positionOf(SheetAnchor.DISMISSED)
                         val enterPx = if (!dismissed.isNaN()) {
                             (enterOffset.value * dismissed).roundToInt()
-                        } else 0
+                        } else {
+                            0
+                        }
                         IntOffset(0, (dragOffset.roundToInt() + enterPx).coerceAtLeast(0))
                     }
                     .anchoredDraggable(
@@ -220,8 +257,8 @@ fun BottomSheetDialog(
                     Modifier.padding(
                         bottom = with(density) {
                             WindowInsets.safeDrawing.getBottom(this).toDp()
-                        }
-                    )
+                        },
+                    ),
                 ) {
                     Column(
                         Modifier.wrapContentWidth(Alignment.CenterHorizontally),
@@ -238,15 +275,23 @@ fun BottomSheetDialog(
 
 @Composable
 private fun DragHandle(onDismiss: () -> Unit) {
-    Surface(
+    Box(
         modifier = Modifier
-            .padding(top = 16.dp, bottom = 6.dp)
             .semantics { hideFromAccessibility() }
-            .clickable { onDismiss() },
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        shape = MaterialTheme.shapes.extraLarge,
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            )
+            .padding(top = 16.dp, bottom = 10.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(width = 32.dp, height = 4.dp))
+        Surface(
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+            shape = CircleShape,
+        ) {
+            Box(Modifier.size(width = 36.dp, height = 4.dp))
+        }
     }
 }
 

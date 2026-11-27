@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025 AxionOS Project
+ * Copyright (C) 2025-2026 AxionOS Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -18,11 +18,14 @@
 
 package com.android.axion.compose.preferences
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,9 +43,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-
+import com.android.axion.compose.R
+import com.android.axion.compose.expressive.rememberExpressiveHaptics
+import com.android.axion.compose.theme.EmphasizedTabularStyle
 
 @Composable
 fun SecureTimePreference(
@@ -60,7 +66,7 @@ fun SecureTimePreference(
     } else {
         true
     }
-    
+
     var showDialog by remember { mutableStateOf(false) }
     val formattedTime = formatTimeString(value)
 
@@ -71,15 +77,23 @@ fun SecureTimePreference(
         position = position,
         modifier = Modifier.clickable(enabled = enabled) { showDialog = true },
         widget = {
-            Text(
-                text = formattedTime,
-                style = MaterialTheme.typography.titleMediumEmphasized,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.alpha(if (enabled) 1f else 0.38f),
-            )
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .alpha(if (enabled) 1f else 0.38f),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = formattedTime,
+                    style = EmphasizedTabularStyle(MaterialTheme.typography.labelLargeEmphasized),
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
         },
     )
-    
+
     if (showDialog && enabled) {
         TimePickerDialog(
             title = title,
@@ -88,7 +102,7 @@ fun SecureTimePreference(
                 setValue(newValue)
                 showDialog = false
             },
-            onDismiss = { showDialog = false }
+            onDismiss = { showDialog = false },
         )
     }
 }
@@ -100,28 +114,31 @@ private fun TimePickerDialog(
     onTimeSelected: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val haptics = rememberExpressiveHaptics()
     val initialHour = initialTime.take(2).toIntOrNull() ?: 0
     val initialMinute = initialTime.takeLast(2).toIntOrNull() ?: 0
-    
+
     val timePickerState = rememberTimePickerState(
         initialHour = initialHour,
         initialMinute = initialMinute,
-        is24Hour = true
+        is24Hour = true,
     )
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = ExpressiveShapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.width(dialogWidth()),
         title = {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmallEmphasized,
             )
         },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 TimePicker(state = timePickerState)
             }
@@ -129,20 +146,31 @@ private fun TimePickerDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    haptics.performConfirm()
                     val hour = timePickerState.hour.toString().padStart(2, '0')
                     val minute = timePickerState.minute.toString().padStart(2, '0')
                     onTimeSelected("$hour$minute")
-                }
+                },
+                shape = CircleShape,
             ) {
-                Text("OK")
+                Text(
+                    text = stringResource(R.string.ax_dialog_ok),
+                    style = MaterialTheme.typography.labelLargeEmphasized,
+                )
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) {
-                Text("Cancel")
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+            ) {
+                Text(
+                    text = stringResource(R.string.ax_dialog_cancel),
+                    style = MaterialTheme.typography.labelLarge,
+                )
             }
         },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     )
 }
 

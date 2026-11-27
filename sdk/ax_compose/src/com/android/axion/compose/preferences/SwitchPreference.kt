@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025 AxionOS Project
+ * Copyright (C) 2025-2026 AxionOS Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -29,6 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import com.android.axion.compose.expressive.rememberExpressiveHaptics
 
 @Composable
 fun SwitchPreference(
@@ -46,6 +48,7 @@ fun SwitchPreference(
     position: PreferencePosition = LocalPreferencePosition.current
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val haptics = rememberExpressiveHaptics()
 
     BasePreference(
         title = title,
@@ -61,7 +64,12 @@ fun SwitchPreference(
             interactionSource = interactionSource,
             indication = ripple(),
             enabled = enabled,
-        ) { onCheckedChange(!checked) },
+            role = Role.Switch,
+        ) {
+            val next = !checked
+            haptics.performToggle(next)
+            onCheckedChange(next)
+        },
         widget = {
             ExpressiveSwitch(
                 checked = checked,
@@ -123,8 +131,21 @@ fun SecureSettingSwitch(
     iconBackgroundColor: Color? = null,
     position: PreferencePosition = LocalPreferencePosition.current,
 ) {
-    SettingSwitch(settingKey, title, SettingsType.SECURE, summary, defaultValue,
-        modifier, icon, customIcon, iconDrawable, enabled, iconTint, iconBackgroundColor, position)
+    SettingSwitch(
+        settingKey,
+        title,
+        SettingsType.SECURE,
+        summary,
+        defaultValue,
+        modifier,
+        icon,
+        customIcon,
+        iconDrawable,
+        enabled,
+        iconTint,
+        iconBackgroundColor,
+        position,
+    )
 }
 
 @Composable
@@ -142,6 +163,19 @@ fun SystemSettingSwitch(
     iconBackgroundColor: Color? = null,
     position: PreferencePosition = LocalPreferencePosition.current,
 ) {
-    SettingSwitch(settingKey, title, SettingsType.SYSTEM, summary, defaultValue,
-        modifier, icon, customIcon, iconDrawable, enabled, iconTint, iconBackgroundColor, position)
+    SettingSwitch(
+        settingKey,
+        title,
+        SettingsType.SYSTEM,
+        summary,
+        defaultValue,
+        modifier,
+        icon,
+        customIcon,
+        iconDrawable,
+        enabled,
+        iconTint,
+        iconBackgroundColor,
+        position,
+    )
 }

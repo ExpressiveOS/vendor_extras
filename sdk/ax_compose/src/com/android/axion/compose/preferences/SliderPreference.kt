@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025 AxionOS Project
+ * Copyright (C) 2025-2026 AxionOS Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,7 +14,11 @@
  * limitations under the License.
  */
 
-@file:OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(
+    ExperimentalFoundationApi::class,
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+)
 
 package com.android.axion.compose.preferences
 
@@ -40,16 +44,20 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,15 +67,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.android.axion.compose.R
+import com.android.axion.compose.expressive.rememberExpressiveHaptics
+import com.android.axion.compose.theme.EmphasizedTabularStyle
 import kotlin.math.roundToInt
 
 @Composable
@@ -93,16 +102,49 @@ fun SliderPreference(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val shape = preferenceShape(position)
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberExpressiveHaptics()
     val contentAlpha = if (enabled) 1f else 0.38f
     val hasSummary = summary.isNotEmpty()
     val resolvedIconTint = iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant
+
+    val rangeStart = valueRange.start
+    val rangeEnd = valueRange.endInclusive
+    val rangeSpan = (rangeEnd - rangeStart).takeIf { it > 0f } ?: 1f
+
+    fun computeBucket(v: Float): Int {
+        val fraction = ((v - rangeStart) / rangeSpan).coerceIn(0f, 1f)
+        val bucketCount = if (steps > 0) steps + 1 else 20
+        return (fraction * bucketCount).roundToInt()
+    }
+
+    var lastDetentBucket by remember(rangeStart, rangeEnd, steps) {
+        mutableIntStateOf(computeBucket(value))
+    }
+    var wasAtBoundary by remember(rangeStart, rangeEnd) {
+        mutableStateOf(value <= rangeStart || value >= rangeEnd)
+    }
+
+    LaunchedEffect(value) {
+        lastDetentBucket = computeBucket(value)
+        wasAtBoundary = value <= rangeStart || value >= rangeEnd
+    }
+
+    val sliderColors = SliderDefaults.colors(
+        thumbColor = MaterialTheme.colorScheme.primary,
+        activeTrackColor = MaterialTheme.colorScheme.primary,
+        activeTickColor = MaterialTheme.colorScheme.onPrimary,
+        inactiveTrackColor = MaterialTheme.colorScheme.secondaryContainer,
+        inactiveTickColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        disabledThumbColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        disabledActiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        disabledInactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+    )
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceBright)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Row(
             modifier = Modifier
@@ -113,9 +155,9 @@ fun SliderPreference(
                     start = PreferenceTokens.PaddingHorizontal,
                     end = PreferenceTokens.PaddingHorizontal,
                     top = PreferenceTokens.PaddingVertical,
-                    bottom = if (hasSummary) 0.dp else 4.dp,
+                    bottom = if (hasSummary) 4.dp else 6.dp,
                 ),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             if (customIcon != null) {
                 Box(
@@ -133,8 +175,11 @@ fun SliderPreference(
                         .size(PreferenceTokens.IconFrameSize)
                         .clip(CircleShape)
                         .then(
-                            if (iconBackgroundColor != null) Modifier.background(iconBackgroundColor)
-                            else Modifier
+                            if (iconBackgroundColor != null) {
+                                Modifier.background(iconBackgroundColor)
+                            } else {
+                                Modifier
+                            },
                         )
                         .alpha(contentAlpha),
                     contentAlignment = Alignment.Center,
@@ -169,6 +214,7 @@ fun SliderPreference(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (hasSummary) {
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = summary,
                         style = MaterialTheme.typography.bodyMedium,
@@ -179,51 +225,77 @@ fun SliderPreference(
                 }
             }
 
+            Spacer(modifier = Modifier.width(12.dp))
+
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = displayValue,
-                    style = MaterialTheme.typography.labelLargeEmphasized,
-                    color = MaterialTheme.colorScheme.primary,
-                    textAlign = TextAlign.End,
+                val badgeInteractive = onValueClick != null && enabled
+                val badgeContainer = if (badgeInteractive) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer
+                }
+                val badgeContent = if (badgeInteractive) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                }
+
+                Box(
                     modifier = Modifier
-                        .widthIn(min = 60.dp)
+                        .clip(CircleShape)
+                        .background(badgeContainer)
                         .then(
-                            if (onValueClick != null && enabled) {
+                            if (badgeInteractive) {
                                 Modifier.clickable(
                                     interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = onValueClick,
+                                    indication = ripple(),
+                                    onClick = {
+                                        haptics.performConfirm()
+                                        onValueClick?.invoke()
+                                    },
                                 )
                             } else {
                                 Modifier
-                            }
+                            },
                         )
-                )
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .widthIn(min = 44.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = displayValue,
+                        style = EmphasizedTabularStyle(MaterialTheme.typography.labelLargeEmphasized),
+                        color = badgeContent,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                }
 
                 if (onReset != null && enabled) {
                     val resetHint = stringResource(R.string.long_press_to_reset)
                     val toastContext = LocalContext.current
-                    Spacer(modifier = Modifier.width(PreferenceTokens.PaddingHorizontal))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
-                            .size(PreferenceTokens.IconSize)
+                            .size(32.dp)
                             .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .combinedClickable(
                                 onClick = {
                                     Toast.makeText(toastContext, resetHint, Toast.LENGTH_SHORT).show()
                                 },
                                 onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    haptics.performLongPress()
                                     onReset()
-                                }
+                                },
                             ),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = null,
+                            contentDescription = resetHint,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
@@ -232,21 +304,55 @@ fun SliderPreference(
 
         Slider(
             value = value,
-            onValueChange = onValueChange,
+            onValueChange = { nextValue ->
+                val clamped = nextValue.coerceIn(rangeStart, rangeEnd)
+                val atEdge = clamped <= rangeStart || clamped >= rangeEnd
+                val nextBucket = computeBucket(clamped)
+                if (atEdge && !wasAtBoundary) {
+                    wasAtBoundary = true
+                    lastDetentBucket = nextBucket
+                    haptics.performBoundaryBump()
+                } else if (!atEdge) {
+                    wasAtBoundary = false
+                    if (nextBucket != lastDetentBucket) {
+                        lastDetentBucket = nextBucket
+                        haptics.performStepTick()
+                    }
+                }
+                onValueChange(clamped)
+            },
             onValueChangeFinished = onValueChangeFinished,
             valueRange = valueRange,
             steps = steps,
             enabled = enabled,
             interactionSource = interactionSource,
+            colors = sliderColors,
+            thumb = {
+                SliderDefaults.Thumb(
+                    interactionSource = interactionSource,
+                    colors = sliderColors,
+                    enabled = enabled,
+                    thumbSize = DpSize(
+                        PreferenceTokens.SliderThumbWidth,
+                        PreferenceTokens.SliderThumbHeight,
+                    ),
+                )
+            },
+            track = { sliderState ->
+                SliderDefaults.Track(
+                    sliderState = sliderState,
+                    trackCornerSize = PreferenceTokens.SliderTrackHeight / 2,
+                    modifier = Modifier.height(PreferenceTokens.SliderTrackHeight),
+                    enabled = enabled,
+                    colors = sliderColors,
+                    thumbTrackGapSize = PreferenceTokens.SliderThumbTrackGap,
+                    trackInsideCornerSize = PreferenceTokens.SliderTrackInsideCorner,
+                )
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = PreferenceTokens.SliderHorizontalPadding)
                 .alpha(contentAlpha),
-            colors = SliderDefaults.colors(
-                thumbColor = MaterialTheme.colorScheme.primary,
-                activeTrackColor = MaterialTheme.colorScheme.primary,
-                inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-            )
         )
 
         Spacer(modifier = Modifier.height(PreferenceTokens.SliderBottomSpacing))
@@ -291,7 +397,7 @@ fun SecureSettingSlider(
         iconBackgroundColor = iconBackgroundColor,
         enabled = enabled,
         position = position,
-        formatValue = formatValue
+        formatValue = formatValue,
     )
 }
 
@@ -333,7 +439,7 @@ fun SystemSettingSlider(
         iconBackgroundColor = iconBackgroundColor,
         enabled = enabled,
         position = position,
-        formatValue = formatValue
+        formatValue = formatValue,
     )
 }
 
@@ -360,12 +466,17 @@ fun SettingsSliderBase(
 ) {
     val flow = rememberSettingsFlow(settingsType)
     val observed by rememberSettingInt(settingKey, settingsType, defaultValue)
-    var currentValue by remember { mutableFloatStateOf(flow.getInt(settingKey, defaultValue).toFloat()) }
+    var currentValue by remember {
+        mutableFloatStateOf(flow.getInt(settingKey, defaultValue).toFloat())
+    }
 
     LaunchedEffect(observed) {
         currentValue = observed.toFloat()
     }
-    
+
+    val safeInterval = interval.coerceAtLeast(1)
+    val discreteStepCount = (((max - min) / safeInterval) - 1).coerceIn(0, 24)
+
     val displayValue = formatValue?.invoke(currentValue.roundToInt()) ?: run {
         val intValue = currentValue.roundToInt()
         when {
@@ -375,13 +486,13 @@ fun SettingsSliderBase(
             else -> intValue.toString()
         }
     }
-    
+
     SliderPreference(
         title = title,
         summary = summary,
         value = currentValue,
         onValueChange = { newValue ->
-            val steppedValue = ((newValue - min) / interval).roundToInt() * interval + min
+            val steppedValue = ((newValue - min) / safeInterval).roundToInt() * safeInterval + min
             currentValue = steppedValue.coerceIn(min, max).toFloat()
         },
         onValueChangeFinished = {
@@ -392,7 +503,7 @@ fun SettingsSliderBase(
             currentValue = defaultValue.toFloat()
         },
         valueRange = min.toFloat()..max.toFloat(),
-        steps = 0, 
+        steps = discreteStepCount,
         displayValue = displayValue,
         modifier = modifier,
         icon = icon,
@@ -401,6 +512,6 @@ fun SettingsSliderBase(
         iconTint = iconTint,
         iconBackgroundColor = iconBackgroundColor,
         enabled = enabled,
-        position = position
+        position = position,
     )
 }

@@ -35,6 +35,7 @@ android_library {
         "androidx.compose.material_material-icons-extended",
         "androidx.compose.runtime_runtime",
         "androidx.compose.ui_ui",
+        "androidx.graphics_graphics-shapes",
         "kotlinx-coroutines-core",
         "SettingsLib",
     ],

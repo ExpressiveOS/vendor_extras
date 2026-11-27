@@ -13,11 +13,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
 package com.android.axion.compose.preferences
 
 import android.graphics.drawable.Drawable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,8 +30,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -40,10 +45,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import com.android.axion.compose.R
+import com.android.axion.compose.expressive.rememberExpressiveHaptics
 
 @Composable
 fun SecureListPreference(
@@ -75,7 +83,7 @@ fun SecureListPreference(
         customIcon = customIcon,
         iconDrawable = iconDrawable,
         enabled = enabled,
-        position = position
+        position = position,
     )
 }
 
@@ -117,7 +125,7 @@ fun ListPreference(
                 onValueChange(newValue)
                 showDialog = false
             },
-            onDismiss = { showDialog = false }
+            onDismiss = { showDialog = false },
         )
     }
 }
@@ -130,44 +138,71 @@ private fun ListPreferenceDialog(
     onOptionSelected: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val haptics = rememberExpressiveHaptics()
+
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = ExpressiveShapes.extraLarge,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.width(dialogWidth()),
         title = {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmallEmphasized,
             )
         },
         text = {
             Column(
                 modifier = Modifier
                     .selectableGroup()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(PreferenceTokens.ItemSpacing),
             ) {
-                options.forEach { (key, label) ->
+                options.forEachIndexed { index, (key, label) ->
                     val selected = selectedKey == key
+                    val itemShape = preferenceShape(
+                        preferencePosition(index = index, count = options.size),
+                    )
+                    val rowBg = if (selected) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    }
+                    val rowTextColor = if (selected) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(itemShape)
+                            .background(rowBg)
                             .selectable(
                                 selected = selected,
-                                onClick = { onOptionSelected(key) },
-                                role = Role.RadioButton
+                                onClick = {
+                                    haptics.performConfirm()
+                                    onOptionSelected(key)
+                                },
+                                role = Role.RadioButton,
                             )
                             .padding(
                                 horizontal = PreferenceTokens.DialogItemPaddingHorizontal,
                                 vertical = PreferenceTokens.DialogItemPaddingVertical,
                             ),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = selected, onClick = null)
                         Spacer(modifier = Modifier.width(PreferenceTokens.WidgetSpacing))
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
+                            style = if (selected) {
+                                MaterialTheme.typography.bodyLargeEmphasized
+                            } else {
+                                MaterialTheme.typography.bodyLarge
+                            },
+                            color = rowTextColor,
                         )
                     }
                 }
@@ -175,10 +210,16 @@ private fun ListPreferenceDialog(
         },
         confirmButton = {},
         dismissButton = {
-            OutlinedButton(onClick = onDismiss) {
-                Text("Cancel")
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = CircleShape,
+            ) {
+                Text(
+                    text = stringResource(R.string.ax_dialog_cancel),
+                    style = MaterialTheme.typography.labelLarge,
+                )
             }
         },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     )
 }

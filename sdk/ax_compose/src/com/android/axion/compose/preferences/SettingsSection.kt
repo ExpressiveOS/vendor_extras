@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2025 AxionOS Project
+ * Copyright (C) 2025-2026 AxionOS Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.android.axion.compose.expressive.rememberExpressiveReducedMotion
 
 @Composable
 fun SettingsSection(
@@ -55,15 +56,14 @@ fun SettingsSection(
     visible: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn() + expandVertically(),
-        exit = fadeOut() + shrinkVertically()
-    ) {
+    val reducedMotion = rememberExpressiveReducedMotion()
+
+    @Composable
+    fun SectionBody() {
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp)
+                .padding(vertical = 12.dp),
         ) {
             Text(
                 text = title,
@@ -72,14 +72,30 @@ fun SettingsSection(
                 modifier = Modifier.padding(
                     start = PreferenceTokens.PaddingHorizontal,
                     bottom = PreferenceTokens.CategoryPaddingBottom,
-                )
+                ),
             )
-            
+
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-                content = content
+                verticalArrangement = Arrangement.spacedBy(PreferenceTokens.ItemSpacing),
+                content = content,
             )
+        }
+    }
+
+    if (reducedMotion) {
+        if (visible) {
+            SectionBody()
+        }
+    } else {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+                expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
+            exit = fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+                shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
+        ) {
+            SectionBody()
         }
     }
 }
@@ -92,51 +108,66 @@ fun SettingsSectionTonal(
     visible: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn() + expandVertically(),
-        exit = fadeOut() + shrinkVertically()
-    ) {
+    val reducedMotion = rememberExpressiveReducedMotion()
+
+    @Composable
+    fun TonalSectionBody() {
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp)
+                .padding(vertical = 12.dp),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(ExpressiveShapes.medium)
                         .background(MaterialTheme.colorScheme.tertiaryContainer),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(22.dp),
                     )
                 }
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMediumEmphasized,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            
+
             Spacer(modifier = Modifier.height(8.dp))
-            
+
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-                content = content
+                verticalArrangement = Arrangement.spacedBy(PreferenceTokens.ItemSpacing),
+                content = content,
             )
+        }
+    }
+
+    if (reducedMotion) {
+        if (visible) {
+            TonalSectionBody()
+        }
+    } else {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+                expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
+            exit = fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()) +
+                shrinkVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),
+        ) {
+            TonalSectionBody()
         }
     }
 }

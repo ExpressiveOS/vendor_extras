@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
 package com.android.axion.compose.preferences
 
@@ -24,11 +25,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -70,9 +73,12 @@ fun BasePreference(
             .fillMaxWidth()
             .heightIn(min = PreferenceTokens.MinHeight)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceBright)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .then(modifier)
-            .padding(horizontal = PreferenceTokens.PaddingHorizontal, vertical = PreferenceTokens.PaddingVertical),
+            .padding(
+                horizontal = PreferenceTokens.PaddingHorizontal,
+                vertical = PreferenceTokens.PaddingVertical,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (customIcon != null) {
@@ -91,8 +97,11 @@ fun BasePreference(
                     .size(PreferenceTokens.IconFrameSize)
                     .clip(CircleShape)
                     .then(
-                        if (iconBackgroundColor != null) Modifier.background(iconBackgroundColor)
-                        else Modifier
+                        if (iconBackgroundColor != null) {
+                            Modifier.background(iconBackgroundColor)
+                        } else {
+                            Modifier
+                        },
                     )
                     .alpha(contentAlpha),
                 contentAlignment = Alignment.Center,
@@ -125,13 +134,17 @@ fun BasePreference(
         ) {
             Text(
                 text = title,
-                style = if (enlargeTitle) MaterialTheme.typography.titleLarge
-                        else MaterialTheme.typography.titleMedium,
+                style = if (enlargeTitle) {
+                    MaterialTheme.typography.titleLargeEmphasized
+                } else {
+                    MaterialTheme.typography.titleMedium
+                },
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (hasSummary) {
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = summary!!,
                     style = MaterialTheme.typography.bodyMedium,
@@ -162,8 +175,11 @@ fun PreferenceIcon(
                 .size(PreferenceTokens.IconFrameSize)
                 .clip(CircleShape)
                 .then(
-                    if (backgroundColor != null) Modifier.background(backgroundColor)
-                    else Modifier
+                    if (backgroundColor != null) {
+                        Modifier.background(backgroundColor)
+                    } else {
+                        Modifier
+                    },
                 )
                 .alpha(contentAlpha),
             contentAlignment = Alignment.Center,
