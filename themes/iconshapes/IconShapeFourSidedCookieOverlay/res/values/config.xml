@@ -18,7 +18,7 @@
 -->
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <!-- Specifies the path that is used by AdaptiveIconDrawable class to crop launcher icons. -->
-    <string name="config_icon_mask" translatable="false">"M39.888,4.517C46.338 7.319 53.662 7.319 60.112 4.517L63.605 3C84.733 -6.176 106.176 15.268 97 36.395L95.483 39.888C92.681 46.338 92.681 53.662 95.483 60.112L97 63.605C106.176 84.732 84.733 106.176 63.605 97L60.112 95.483C53.662 92.681 46.338 92.681 39.888 95.483L36.395 97C15.267 106.176 -6.176 84.732 3 63.605L4.517 60.112C7.319 53.662 7.319 46.338 4.517 39.888L3 36.395C -6.176 15.268 15.267 -6.176 36.395 3Z"</string>
+    <string name="config_icon_mask" translatable="false">"M41.09,9.922C46.773,12.391 53.227,12.391 58.91,9.922L61.988,8.586C80.605,0.5 99.5,19.396 91.414,38.012L90.078,41.09C87.609,46.773 87.609,53.227 90.078,58.91L91.414,61.988C99.5,80.604 80.605,99.5 61.988,91.414L58.91,90.078C53.227,87.609 46.773,87.609 41.09,90.078L38.012,91.414C19.395,99.5 0.5,80.604 8.586,61.988L9.922,58.91C12.391,53.227 12.391,46.773 9.922,41.09L8.586,38.012C0.5,19.396 19.395,0.5 38.012,8.586Z"</string>
     <!-- Flag indicating whether round icons should be parsed from the application manifest. -->
     <bool name="config_useRoundIcon">true</bool>
 </resources>

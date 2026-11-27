@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -54,10 +55,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -65,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -74,14 +78,18 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import com.android.axion.compose.R
+import com.android.axion.compose.expressive.findDialogWindow
 import com.android.axion.compose.expressive.rememberExpressiveBlurActive
 import com.android.axion.compose.expressive.rememberExpressiveHaptics
 import com.android.axion.compose.expressive.rememberExpressiveReducedMotion
@@ -111,6 +119,9 @@ fun BottomSheetDialog(
     val scope = rememberCoroutineScope()
     val reducedMotion = rememberExpressiveReducedMotion()
     val haptics = rememberExpressiveHaptics()
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val dismissLabel = stringResource(R.string.ax_dismiss)
 
     val enterSpec: AnimationSpec<Float> = if (reducedMotion) {
         snap()
@@ -132,7 +143,6 @@ fun BottomSheetDialog(
     val animatedDismiss: () -> Unit = remember(draggableState, reducedMotion, dismissSpec) {
         {
             scope.launch {
-                haptics.performSheetSnap()
                 if (reducedMotion) {
                     draggableState.snapTo(SheetAnchor.DISMISSED)
                 } else {
@@ -149,21 +159,32 @@ fun BottomSheetDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        val view = LocalView.current
         val blurActive = rememberExpressiveBlurActive()
-        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        dialogWindow?.apply {
-            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            setLayout(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-            )
-            setDimAmount(SCRIM_ALPHA)
-            setWindowAnimations(0)
-            addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-            attributes = attributes.also { it.fitInsetsSides = 0 }
-            @Suppress("DEPRECATION")
-            statusBarColor = Color.Transparent.toArgb()
+        val dialogWindow = view.findDialogWindow()
+
+        SideEffect {
+            dialogWindow?.apply {
+                setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+                setLayout(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                )
+                setDimAmount(SCRIM_ALPHA)
+                setWindowAnimations(0)
+                addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+                attributes = attributes.also { it.fitInsetsSides = 0 }
+                @Suppress("DEPRECATION")
+                statusBarColor = Color.Transparent.toArgb()
+                @Suppress("DEPRECATION")
+                navigationBarColor = Color.Transparent.toArgb()
+                isNavigationBarContrastEnforced = false
+                val insetsController = WindowCompat.getInsetsController(this, view)
+                insetsController.isAppearanceLightStatusBars = !isDarkTheme
+                insetsController.isAppearanceLightNavigationBars = !isDarkTheme
+            }
         }
+
         LaunchedEffect(dialogWindow, blurActive) {
             dialogWindow?.setupExpressiveWindowBlur(enabled = blurActive)
         }
@@ -183,7 +204,7 @@ fun BottomSheetDialog(
                 .filter { it == SheetAnchor.DISMISSED }
                 .collect {
                     haptics.performSheetSnap()
-                    onDismiss()
+                    currentOnDismiss()
                 }
         }
 
@@ -194,9 +215,11 @@ fun BottomSheetDialog(
             Box(
                 Modifier
                     .fillMaxSize()
+                    .semantics { contentDescription = dismissLabel }
                     .clickable(
                         indication = null,
                         interactionSource = remember { MutableInteractionSource() },
+                        onClickLabel = dismissLabel,
                         onClick = animatedDismiss,
                     ),
             )
@@ -264,7 +287,10 @@ fun BottomSheetDialog(
                         Modifier.wrapContentWidth(Alignment.CenterHorizontally),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        DragHandle(onDismiss = animatedDismiss)
+                        DragHandle(
+                            dismissLabel = dismissLabel,
+                            onDismiss = animatedDismiss,
+                        )
                         content()
                     }
                 }
@@ -274,16 +300,22 @@ fun BottomSheetDialog(
 }
 
 @Composable
-private fun DragHandle(onDismiss: () -> Unit) {
+private fun DragHandle(
+    dismissLabel: String,
+    onDismiss: () -> Unit,
+) {
     Box(
         modifier = Modifier
-            .semantics { hideFromAccessibility() }
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics { contentDescription = dismissLabel }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                role = Role.Button,
+                onClickLabel = dismissLabel,
                 onClick = onDismiss,
             )
-            .padding(top = 16.dp, bottom = 10.dp),
+            .padding(horizontal = 24.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(

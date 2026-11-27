@@ -60,8 +60,9 @@ data class ExpressiveSegmentOption<T>(
 
 /**
  * Connected Material 3 Expressive segmented button row where outer corners form a `1000.dp` pill,
- * inner corners rest at a tight squircle (`8.dp`), and selected or pressed segments morph into a
- * full pill (`CircleShape`) with spring physics and tactile step ticks.
+ * inner corners rest at a tight squircle (`8.dp`), inactive segments use neutral low-emphasis
+ * `surfaceContainerHigh` + `onSurface`, and selected segments morph into a full pill (`CircleShape`)
+ * with spring physics and outcome-gated tactile step ticks.
  */
 @Composable
 fun <T> ExpressiveSegmentedButtonRow(
@@ -74,17 +75,22 @@ fun <T> ExpressiveSegmentedButtonRow(
     hapticFeedback: Boolean = true,
 ) {
     if (options.isEmpty()) return
+    val haptics = rememberExpressiveHaptics()
+    val selectedIndex = options.indexOfFirst { it.value == selectedValue }
 
     ExpressiveConnectedButtonGroup(
         modifier = modifier.fillMaxWidth(),
         spacing = spacing,
     ) {
         options.forEachIndexed { index, option ->
-            val selected = option.value == selectedValue
+            val selected = index == selectedIndex
             ExpressiveConnectedToggleButton(
                 checked = selected,
                 onCheckedChange = {
-                    if (!selected) {
+                    if (index != selectedIndex) {
+                        if (hapticFeedback) {
+                            haptics.performStepTick()
+                        }
                         onValueSelected(option.value)
                     }
                 },
@@ -95,7 +101,7 @@ fun <T> ExpressiveSegmentedButtonRow(
                     .semantics { role = Role.RadioButton },
                 enabled = option.enabled,
                 tonal = tonal,
-                hapticFeedback = hapticFeedback,
+                hapticFeedback = false,
             ) {
                 if (option.icon != null) {
                     Icon(
@@ -180,12 +186,15 @@ fun ExpressiveConnectedToggleButton(
     }
 
     val handleCheckedChange: (Boolean) -> Unit = { next ->
-        if (hapticFeedback) {
-            haptics.performStepTick()
+        if (next != checked) {
+            if (hapticFeedback) {
+                haptics.performStepTick()
+            }
+            onCheckedChange(next)
         }
-        onCheckedChange(next)
     }
 
+    val colorScheme = MaterialTheme.colorScheme
     if (tonal) {
         TonalToggleButton(
             checked = checked,
@@ -193,6 +202,14 @@ fun ExpressiveConnectedToggleButton(
             modifier = modifier,
             enabled = enabled,
             shapes = resolvedShapes,
+            colors = ToggleButtonDefaults.tonalToggleButtonColors(
+                containerColor = colorScheme.surfaceContainerHigh,
+                contentColor = colorScheme.onSurface,
+                checkedContainerColor = colorScheme.secondaryContainer,
+                checkedContentColor = colorScheme.onSecondaryContainer,
+                disabledContainerColor = colorScheme.surfaceContainerHigh.copy(alpha = 0.38f),
+                disabledContentColor = colorScheme.onSurface.copy(alpha = 0.38f),
+            ),
             content = content,
         )
     } else {
@@ -202,6 +219,14 @@ fun ExpressiveConnectedToggleButton(
             modifier = modifier,
             enabled = enabled,
             shapes = resolvedShapes,
+            colors = ToggleButtonDefaults.toggleButtonColors(
+                containerColor = colorScheme.surfaceContainerHigh,
+                contentColor = colorScheme.onSurface,
+                checkedContainerColor = colorScheme.primary,
+                checkedContentColor = colorScheme.onPrimary,
+                disabledContainerColor = colorScheme.surfaceContainerHigh.copy(alpha = 0.38f),
+                disabledContentColor = colorScheme.onSurface.copy(alpha = 0.38f),
+            ),
             content = content,
         )
     }

@@ -22,14 +22,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -55,6 +57,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,8 +72,15 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -79,19 +89,18 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import com.android.axion.compose.R
 import com.android.axion.compose.expressive.ExpressiveHaptics
-import com.android.axion.compose.expressive.rememberExpressiveBlurActive
 import com.android.axion.compose.expressive.rememberExpressiveHaptics
-import com.android.axion.compose.expressive.setupExpressiveWindowBlur
 import com.android.axion.compose.preferences.ExpressiveShapes
 import com.android.axion.compose.theme.EmphasizedTabularStyle
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private val DialogMaxWidth = 380.dp
 private val PreviewHeight = 80.dp
-private val SliderHeight = 36.dp
+private val SliderTouchHeight = 48.dp
+private val SliderTrackHeight = 32.dp
 private val PresetSwatchSize = 24.dp
 
 data class ColorPickerPreset(
@@ -161,12 +170,6 @@ fun ColorPickerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        val blurActive = rememberExpressiveBlurActive()
-        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        LaunchedEffect(dialogWindow, blurActive) {
-            dialogWindow?.setupExpressiveWindowBlur(enabled = blurActive)
-        }
-
         Surface(
             modifier = modifier
                 .fillMaxWidth(0.9f)
@@ -218,14 +221,20 @@ fun ColorPickerDialog(
                         color = colors.onSurfaceVariant,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+                        modifier = Modifier.selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         items(presets) { preset ->
+                            val isPresetSelected = preset.color.toArgb() == selectedColor.toArgb()
                             ColorPresetChip(
                                 preset = preset,
-                                selected = preset.color.toArgb() == selectedColor.toArgb(),
+                                selected = isPresetSelected,
                                 onClick = {
-                                    haptics.performToggle(true)
-                                    syncFromColor(preset.color, updateHex = true)
+                                    if (!isPresetSelected) {
+                                        haptics.performToggle(true)
+                                        syncFromColor(preset.color, updateHex = true)
+                                    }
                                 },
                             )
                         }
@@ -234,12 +243,15 @@ fun ColorPickerDialog(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
+                val hueText = "${hue.roundToInt()}°"
                 ColorSliderLabel(
                     label = resolvedHueLabel,
-                    valueText = "${hue.roundToInt()}°",
+                    valueText = hueText,
                 )
                 HuePicker(
                     hue = hue,
+                    label = resolvedHueLabel,
+                    valueText = hueText,
                     haptics = haptics,
                     onHueChange = { value ->
                         hue = value
@@ -247,14 +259,17 @@ fun ColorPickerDialog(
                     },
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
+                val saturationText = "${(saturation * 100f).roundToInt()}%"
                 ColorSliderLabel(
                     label = resolvedSaturationLabel,
-                    valueText = "${(saturation * 100f).roundToInt()}%",
+                    valueText = saturationText,
                 )
                 ColorComponentSlider(
                     value = saturation,
+                    label = resolvedSaturationLabel,
+                    valueText = saturationText,
                     haptics = haptics,
                     onValueChange = { value ->
                         saturation = value
@@ -264,14 +279,17 @@ fun ColorPickerDialog(
                     endColor = Color.hsv(hue, 1f, brightness),
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
+                val brightnessText = "${(brightness * 100f).roundToInt()}%"
                 ColorSliderLabel(
                     label = resolvedBrightnessLabel,
-                    valueText = "${(brightness * 100f).roundToInt()}%",
+                    valueText = brightnessText,
                 )
                 ColorComponentSlider(
                     value = brightness,
+                    label = resolvedBrightnessLabel,
+                    valueText = brightnessText,
                     haptics = haptics,
                     onValueChange = { value ->
                         brightness = value
@@ -281,12 +299,12 @@ fun ColorPickerDialog(
                     endColor = Color.hsv(hue, saturation, 1f),
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 OutlinedTextField(
                     value = hexField,
                     onValueChange = { value ->
-                        val filtered = value.text.uppercase()
+                        val filtered = value.text.uppercase(Locale.US)
                             .filter { it in "0123456789ABCDEF" }
                             .take(6)
                         hexField = TextFieldValue(
@@ -365,18 +383,26 @@ private fun ColorPresetChip(
             width = if (selected) 2.dp else 1.dp,
             color = if (selected) colors.primary else colors.outlineVariant,
         ),
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(CircleShape)
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick,
+            ),
     ) {
         Row(
-            modifier = Modifier
-                .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AxColorSwatch(
                 color = preset.color,
                 selected = false,
+                onClick = null,
                 size = PresetSwatchSize,
                 contentInset = 0.dp,
+                contentDescription = null,
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
@@ -393,7 +419,7 @@ private fun ColorSliderLabel(label: String, valueText: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp),
+            .padding(bottom = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -413,32 +439,54 @@ private fun ColorSliderLabel(label: String, valueText: String) {
 @Composable
 private fun HuePicker(
     hue: Float,
+    label: String,
+    valueText: String,
     haptics: ExpressiveHaptics,
     onHueChange: (Float) -> Unit,
 ) {
     val selectorColor = MaterialTheme.colorScheme.surface
     val selectorOutlineColor = MaterialTheme.colorScheme.onSurface
+    val currentOnHueChange by rememberUpdatedState(onHueChange)
     var lastBucket by remember { mutableIntStateOf((hue / 18f).roundToInt()) }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(SliderHeight)
-            .clip(CircleShape),
-    ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragStart = { offset ->
-                            val next = (offset.x / size.width * 360f).coerceIn(0f, 360f)
-                            lastBucket = (next / 18f).roundToInt()
-                            haptics.performStepTick()
-                            onHueChange(next)
-                        },
-                        onDrag = { change, _ ->
-                            val next = (change.position.x / size.width * 360f).coerceIn(0f, 360f)
+            .height(SliderTouchHeight)
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                stateDescription = valueText
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = hue.coerceIn(0f, 360f),
+                    range = 0f..360f,
+                )
+                setProgress { target ->
+                    val clamped = target.coerceIn(0f, 360f)
+                    currentOnHueChange(clamped)
+                    true
+                }
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    val initial = (down.position.x / width * 360f).coerceIn(0f, 360f)
+                    lastBucket = (initial / 18f).roundToInt()
+                    haptics.performStepTick()
+                    currentOnHueChange(initial)
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                            ?: event.changes.firstOrNull { it.pressed }
+                            ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
+                        if (change.positionChanged()) {
+                            change.consume()
+                            val next = (change.position.x / width * 360f).coerceIn(0f, 360f)
                             val bucket = (next / 18f).roundToInt()
                             if (bucket != lastBucket) {
                                 lastBucket = bucket
@@ -448,11 +496,18 @@ private fun HuePicker(
                                     haptics.performStepTick()
                                 }
                             }
-                            onHueChange(next)
-                            change.consume()
-                        },
-                    )
-                },
+                            currentOnHueChange(next)
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(SliderTrackHeight)
+                .clip(CircleShape),
         ) {
             drawRect(
                 Brush.horizontalGradient(
@@ -479,6 +534,8 @@ private fun HuePicker(
 @Composable
 private fun ColorComponentSlider(
     value: Float,
+    label: String,
+    valueText: String,
     haptics: ExpressiveHaptics,
     onValueChange: (Float) -> Unit,
     startColor: Color,
@@ -486,27 +543,47 @@ private fun ColorComponentSlider(
 ) {
     val selectorColor = MaterialTheme.colorScheme.surface
     val selectorOutlineColor = MaterialTheme.colorScheme.onSurface
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
     var lastBucket by remember { mutableIntStateOf((value * 20f).roundToInt()) }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(SliderHeight)
-            .clip(CircleShape),
-    ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragStart = { offset ->
-                            val next = (offset.x / size.width).coerceIn(0f, 1f)
-                            lastBucket = (next * 20f).roundToInt()
-                            haptics.performStepTick()
-                            onValueChange(next)
-                        },
-                        onDrag = { change, _ ->
-                            val next = (change.position.x / size.width).coerceIn(0f, 1f)
+            .height(SliderTouchHeight)
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                stateDescription = valueText
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = value.coerceIn(0f, 1f),
+                    range = 0f..1f,
+                )
+                setProgress { target ->
+                    val clamped = target.coerceIn(0f, 1f)
+                    currentOnValueChange(clamped)
+                    true
+                }
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    val initial = (down.position.x / width).coerceIn(0f, 1f)
+                    lastBucket = (initial * 20f).roundToInt()
+                    haptics.performStepTick()
+                    currentOnValueChange(initial)
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                            ?: event.changes.firstOrNull { it.pressed }
+                            ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
+                        if (change.positionChanged()) {
+                            change.consume()
+                            val next = (change.position.x / width).coerceIn(0f, 1f)
                             val bucket = (next * 20f).roundToInt()
                             if (bucket != lastBucket) {
                                 lastBucket = bucket
@@ -516,11 +593,18 @@ private fun ColorComponentSlider(
                                     haptics.performStepTick()
                                 }
                             }
-                            onValueChange(next)
-                            change.consume()
-                        },
-                    )
-                },
+                            currentOnValueChange(next)
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(SliderTrackHeight)
+                .clip(CircleShape),
         ) {
             drawRect(Brush.horizontalGradient(listOf(startColor, endColor)))
             drawSliderSelector(
@@ -559,4 +643,4 @@ private fun DrawScope.drawSliderSelector(
     )
 }
 
-private fun Color.toHexString(): String = String.format("%06X", 0xFFFFFF and toArgb())
+private fun Color.toHexString(): String = String.format(Locale.US, "%06X", 0xFFFFFF and toArgb())

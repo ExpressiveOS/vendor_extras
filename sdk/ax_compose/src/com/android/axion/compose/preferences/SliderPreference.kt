@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -69,6 +70,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -240,47 +244,77 @@ fun SliderPreference(
                     MaterialTheme.colorScheme.onSecondaryContainer
                 }
 
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(badgeContainer)
-                        .then(
-                            if (badgeInteractive) {
-                                Modifier.clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(),
-                                    onClick = {
-                                        haptics.performConfirm()
-                                        onValueClick?.invoke()
-                                    },
-                                )
-                            } else {
-                                Modifier
-                            },
+                if (badgeInteractive) {
+                    val editValueDesc = stringResource(R.string.ax_slider_edit_value)
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(CircleShape)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = "$editValueDesc: $displayValue"
+                            }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(bounded = false, radius = 24.dp),
+                                role = Role.Button,
+                                onClickLabel = editValueDesc,
+                                onClick = {
+                                    haptics.performConfirm()
+                                    onValueClick?.invoke()
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(badgeContainer)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .widthIn(min = 44.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = displayValue,
+                                style = EmphasizedTabularStyle(MaterialTheme.typography.labelLargeEmphasized),
+                                color = badgeContent,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(badgeContainer)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .widthIn(min = 44.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = displayValue,
+                            style = EmphasizedTabularStyle(MaterialTheme.typography.labelLargeEmphasized),
+                            color = badgeContent,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
                         )
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .widthIn(min = 44.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = displayValue,
-                        style = EmphasizedTabularStyle(MaterialTheme.typography.labelLargeEmphasized),
-                        color = badgeContent,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                    )
+                    }
                 }
 
                 if (onReset != null && enabled) {
                     val resetHint = stringResource(R.string.long_press_to_reset)
                     val toastContext = LocalContext.current
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .combinedClickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(bounded = false, radius = 24.dp),
+                                role = Role.Button,
+                                onClickLabel = resetHint,
+                                onLongClickLabel = resetHint,
                                 onClick = {
                                     Toast.makeText(toastContext, resetHint, Toast.LENGTH_SHORT).show()
                                 },
@@ -291,12 +325,20 @@ fun SliderPreference(
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = resetHint,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = resetHint,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -475,7 +517,10 @@ fun SettingsSliderBase(
     }
 
     val safeInterval = interval.coerceAtLeast(1)
-    val discreteStepCount = (((max - min) / safeInterval) - 1).coerceIn(0, 24)
+    val rawSteps = ((max - min) / safeInterval) - 1
+    // Avoid clamping rawSteps > 24 to 24 (which made intermediate values unreachable on Material3 Slider);
+    // instead use continuous slider (steps = 0) when rawSteps > 24 and quantize every interval in onValueChange.
+    val discreteStepCount = if (rawSteps in 1..24) rawSteps else 0
 
     val displayValue = formatValue?.invoke(currentValue.roundToInt()) ?: run {
         val intValue = currentValue.roundToInt()

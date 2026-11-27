@@ -17,6 +17,8 @@
 
 package com.android.axion.compose.preferences
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -32,13 +34,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected as semanticSelected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.axion.compose.expressive.rememberExpressiveHaptics
+import com.android.axion.compose.expressive.rememberExpressiveReducedMotion
 
 @Composable
 fun FeatureCard(
@@ -55,24 +62,52 @@ fun FeatureCard(
     illustration: @Composable BoxScope.() -> Unit,
 ) {
     val haptics = rememberExpressiveHaptics()
-    val resolvedContainer = if (selected) selectedContainerColor else containerColor
-    val resolvedIllustration = if (selected) selectedIllustrationColor else illustrationColor
-    val contentColor = if (selected) {
-        MaterialTheme.colorScheme.onPrimaryContainer
+    val reducedMotion = rememberExpressiveReducedMotion()
+    val colorSpec = if (reducedMotion) {
+        snap<Color>()
     } else {
-        MaterialTheme.colorScheme.onSurface
+        MaterialTheme.motionScheme.defaultEffectsSpec()
     }
-    val summaryColor = if (selected) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val resolvedContainer by animateColorAsState(
+        targetValue = if (selected) selectedContainerColor else containerColor,
+        animationSpec = colorSpec,
+        label = "FeatureCardContainerColor",
+    )
+    val resolvedIllustration by animateColorAsState(
+        targetValue = if (selected) selectedIllustrationColor else illustrationColor,
+        animationSpec = colorSpec,
+        label = "FeatureCardIllustrationColor",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = colorSpec,
+        label = "FeatureCardContentColor",
+    )
+    val summaryColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = colorSpec,
+        label = "FeatureCardSummaryColor",
+    )
+    val contentAlpha = if (enabled) 1f else 0.38f
+
     Surface(
-        modifier = modifier.fillMaxHeight(),
+        modifier = modifier
+            .fillMaxHeight()
+            .semantics { this.semanticSelected = selected },
         shape = ExpressiveShapes.large,
         color = resolvedContainer,
         onClick = {
-            haptics.performToggle(!selected)
+            if (!selected) {
+                haptics.performToggle(true)
+            }
             onClick()
         },
         enabled = enabled,
@@ -80,6 +115,7 @@ fun FeatureCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .alpha(contentAlpha)
                 .padding(16.dp),
         ) {
             Box(

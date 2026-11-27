@@ -20,6 +20,7 @@ import android.graphics.drawable.Drawable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.android.axion.compose.expressive.rememberExpressiveHaptics
 
@@ -78,6 +81,7 @@ fun PrimarySwitchPreference(
             // Tonal pill capsule separates the secondary switch target cleanly without legacy 1dp hairline dividers.
             Box(
                 modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainer)
                     .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -86,8 +90,9 @@ fun PrimarySwitchPreference(
             ) {
                 ExpressiveSwitch(
                     checked = checked,
-                    onCheckedChange = if (enabled) onCheckedChange else null,
+                    onCheckedChange = onCheckedChange,
                     enabled = enabled,
+                    modifier = Modifier.semantics { contentDescription = title },
                 )
             }
         },

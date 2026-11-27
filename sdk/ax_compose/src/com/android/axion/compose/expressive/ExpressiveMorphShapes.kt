@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
@@ -51,7 +53,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Color
@@ -62,10 +67,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected as semanticSelected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.graphics.shapes.CornerRounding
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
@@ -85,6 +93,9 @@ enum class ExpressiveShapePreset {
     CLOVER,
 }
 
+private fun ExpressiveShapePreset.isCornerMorphPreset(): Boolean =
+    this == ExpressiveShapePreset.PILL || this == ExpressiveShapePreset.SQUIRCLE
+
 /**
  * Returns the normalized [RoundedPolygon] corresponding to this [ExpressiveShapePreset].
  */
@@ -99,10 +110,17 @@ fun ExpressiveShapePreset.toRoundedPolygon(): RoundedPolygon = when (this) {
 
 /**
  * Remembers a Compose [Shape] for this [ExpressiveShapePreset].
+ *
+ * For [ExpressiveShapePreset.PILL] and [ExpressiveShapePreset.SQUIRCLE], returns crisp geometric
+ * rounded shapes so rectangular containers never shear or tilt. Decorative polygon presets remain
+ * backed by Material 3 Expressive [RoundedPolygon]s.
  */
 @Composable
-fun ExpressiveShapePreset.toComposeShape(startAngle: Int = 0): Shape =
-    toRoundedPolygon().toShape(startAngle = startAngle)
+fun ExpressiveShapePreset.toComposeShape(startAngle: Int = 0): Shape = when {
+    this == ExpressiveShapePreset.PILL && startAngle == 0 -> CircleShape
+    this == ExpressiveShapePreset.SQUIRCLE && startAngle == 0 -> RoundedCornerShape(16.dp)
+    else -> toRoundedPolygon().toShape(startAngle = startAngle)
+}
 
 /**
  * Reusable normalized [RoundedPolygon] builders for custom emblems, badges, tiles, and morphs.
@@ -186,8 +204,51 @@ fun rememberExpressiveMorph(
 }
 
 /**
- * Compose [Shape] wrapper that evaluates a [Morph] at [progress] (`0f..1f`), scaling and
- * centering the interpolated cubic contour cleanly within the target layout bounds.
+ * Geometric [Shape] interpolating smoothly between a rounded squircle (`[squircleCornerDp]`) and
+ * a true `50%` stadium pill (`min(width, height) / 2`) so buttons and containers of any aspect
+ * ratio maintain perfectly circular end-caps without shearing or diagonal tilt.
+ */
+private class GeometricPillSquircleShape(
+    private val pillFraction: Float,
+    private val squircleCornerDp: Dp = 12.dp,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        if (size.isEmpty()) {
+            return Outline.Rectangle(Rect.Zero)
+        }
+        val pillRadius = minOf(size.width, size.height) / 2f
+        val squircleRadius = with(density) { squircleCornerDp.toPx() }.coerceIn(0f, pillRadius)
+        val radius = lerp(squircleRadius, pillRadius, pillFraction).coerceIn(0f, pillRadius)
+        return Outline.Rounded(
+            RoundRect(
+                rect = Rect(Offset.Zero, size),
+                cornerRadius = CornerRadius(radius, radius),
+            ),
+        )
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is GeometricPillSquircleShape) return false
+        return pillFraction == other.pillFraction && squircleCornerDp == other.squircleCornerDp
+    }
+
+    override fun hashCode(): Int {
+        var result = pillFraction.hashCode()
+        result = 31 * result + squircleCornerDp.hashCode()
+        return result
+    }
+}
+
+/**
+ * Compose [Shape] wrapper that evaluates a [Morph] at [progress] (`0f..1f`), isotropically scaling
+ * to `1:1` (`min(width, height)`) and centering the interpolated cubic contour cleanly within the
+ * target layout bounds so decorative polygons (`Cookie7`, `SoftBurst`, `Clover`) never stretch or
+ * shear on non-square containers.
  */
 class MorphPolygonShape(
     private val morph: Morph,
@@ -223,8 +284,9 @@ class MorphPolygonShape(
         }
         path.close()
 
+        val uniformSide = minOf(size.width, size.height)
         val scaleMatrix = Matrix().apply {
-            scale(x = size.width, y = size.height)
+            scale(x = uniformSide, y = uniformSide)
         }
         path.transform(scaleMatrix)
 
@@ -260,9 +322,13 @@ class MorphPolygonShape(
 }
 
 /**
- * Surface container that smoothly morphs its polygon geometry between [inactivePreset] and
- * [activePreset] on press or [active] state using `MotionScheme.expressive().fastSpatialSpec()`,
- * snapping instantaneously when `ANIMATOR_DURATION_SCALE == 0f`.
+ * Surface container that smoothly morphs its geometry between [inactivePreset] and [activePreset]
+ * on press or [active] state using `MaterialTheme.motionScheme.fastSpatialSpec()`, snapping
+ * instantaneously when `ANIMATOR_DURATION_SCALE == 0f`.
+ *
+ * `PILL <-> SQUIRCLE` containers animate geometric corner radii (`50%` stadium pill <-> `16.dp`
+ * squircle) without aspect-ratio distortion, while decorative polygon presets (`COOKIE_7`,
+ * `SOFT_BURST`, `CLOVER`) use centered `1:1` [MorphPolygonShape].
  */
 @Composable
 fun ExpressiveMorphContainer(
@@ -287,12 +353,15 @@ fun ExpressiveMorphContainer(
     onClick: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     contentAlignment: Alignment = Alignment.Center,
+    role: Role? = if (onClick != null) Role.Button else null,
+    selected: Boolean? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val reducedMotion = rememberExpressiveReducedMotion()
     val haptics = rememberExpressiveHaptics()
     val isPressed by interactionSource.collectIsPressedAsState()
-    val morph = rememberExpressiveMorph(inactivePreset, activePreset)
+    val useGeometricCornerMorph =
+        inactivePreset.isCornerMorphPreset() && activePreset.isCornerMorphPreset()
 
     val targetProgress = when {
         active && isPressed -> 0.72f
@@ -317,16 +386,43 @@ fun ExpressiveMorphContainer(
         label = "ExpressiveMorphContainerScale",
     )
 
-    val shape = remember(morph, morphProgress, rotationDegrees) {
-        MorphPolygonShape(
-            morph = morph,
-            progress = morphProgress,
-            rotationDegrees = rotationDegrees,
-        )
+    val shape: Shape = if (useGeometricCornerMorph) {
+        val startPill = if (inactivePreset == ExpressiveShapePreset.PILL) 1f else 0f
+        val endPill = if (activePreset == ExpressiveShapePreset.PILL) 1f else 0f
+        val pillFraction = lerp(startPill, endPill, morphProgress)
+        remember(pillFraction) {
+            GeometricPillSquircleShape(
+                pillFraction = pillFraction,
+                squircleCornerDp = 16.dp,
+            )
+        }
+    } else {
+        val morph = rememberExpressiveMorph(inactivePreset, activePreset)
+        remember(morph, morphProgress, rotationDegrees) {
+            MorphPolygonShape(
+                morph = morph,
+                progress = morphProgress,
+                rotationDegrees = rotationDegrees,
+            )
+        }
     }
 
     Box(
         modifier = modifier
+            .then(
+                if (onClick != null) {
+                    Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                } else {
+                    Modifier
+                },
+            )
+            .then(
+                if (selected != null) {
+                    Modifier.semantics { this.semanticSelected = selected }
+                } else {
+                    Modifier
+                },
+            )
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -346,6 +442,7 @@ fun ExpressiveMorphContainer(
                         interactionSource = interactionSource,
                         indication = ripple(),
                         enabled = enabled,
+                        role = role,
                         onClick = {
                             if (hapticOnClick) {
                                 haptics.performConfirm()
@@ -370,6 +467,9 @@ fun ExpressiveMorphContainer(
  * Interactive Material 3 Expressive button that morphs its shape between [restingPreset]
  * (or [selectedPreset] when [selected]) and [pressedPreset] on touch with spring physics and
  * tactile confirmation feedback.
+ *
+ * Uses symmetric geometric corner-radius morphing (`50%` full pill resting <-> `12.dp` pressed)
+ * for `PILL`/`SQUIRCLE` buttons so CTAs of any width retain crisp circular end-caps.
  */
 @Composable
 fun ExpressiveMorphButton(
@@ -402,7 +502,8 @@ fun ExpressiveMorphButton(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val basePreset = if (selected) selectedPreset else restingPreset
-    val morph = rememberExpressiveMorph(basePreset, pressedPreset)
+    val useGeometricCornerMorph =
+        basePreset.isCornerMorphPreset() && pressedPreset.isCornerMorphPreset()
     val spatialSpec = if (reducedMotion) {
         snap()
     } else {
@@ -420,8 +521,21 @@ fun ExpressiveMorphButton(
         label = "ExpressiveMorphButtonScale",
     )
 
-    val shape = remember(morph, morphProgress) {
-        MorphPolygonShape(morph = morph, progress = morphProgress)
+    val shape: Shape = if (useGeometricCornerMorph) {
+        val startPill = if (basePreset == ExpressiveShapePreset.PILL) 1f else 0f
+        val endPill = if (pressedPreset == ExpressiveShapePreset.PILL) 1f else 0f
+        val pillFraction = lerp(startPill, endPill, morphProgress)
+        remember(pillFraction) {
+            GeometricPillSquircleShape(
+                pillFraction = pillFraction,
+                squircleCornerDp = 12.dp,
+            )
+        }
+    } else {
+        val morph = rememberExpressiveMorph(basePreset, pressedPreset)
+        remember(morph, morphProgress) {
+            MorphPolygonShape(morph = morph, progress = morphProgress)
+        }
     }
 
     Row(
@@ -451,6 +565,7 @@ fun ExpressiveMorphButton(
                 interactionSource = interactionSource,
                 indication = ripple(),
                 enabled = enabled,
+                role = Role.Button,
                 onClick = {
                     if (hapticOnClick) {
                         haptics.performConfirm()

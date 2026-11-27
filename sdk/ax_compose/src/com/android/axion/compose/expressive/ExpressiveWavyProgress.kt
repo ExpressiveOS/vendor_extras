@@ -20,8 +20,8 @@ package com.android.axion.compose.expressive
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
@@ -39,10 +39,17 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
+import com.android.axion.compose.R
 
 /**
  * Shared defaults for ExpressiveOS wavy progress bars and morphing polygon loading indicators.
@@ -67,7 +74,8 @@ object ExpressiveLoadingDefaults {
  *
  * Automatically animates wave phase during active progress (`0f < progress < 1f`) and flattens to
  * a crisp straight pill track when `progress <= 0f`, `progress >= 1f`, or system animations are
- * disabled (`Settings.Global.ANIMATOR_DURATION_SCALE == 0f`).
+ * disabled (`Settings.Global.ANIMATOR_DURATION_SCALE == 0f`), while preserving
+ * [ProgressBarRangeInfo.Indeterminate] semantics for TalkBack on indeterminate indicators.
  */
 @Composable
 fun ExpressiveWavyLinearProgress(
@@ -83,6 +91,7 @@ fun ExpressiveWavyLinearProgress(
 ) {
     val reducedMotion = rememberExpressiveReducedMotion()
     val density = LocalDensity.current
+    val loadingDescription = stringResource(R.string.ax_loading)
 
     val strokePx = with(density) { strokeWidth.toPx() }
     val stroke = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round) }
@@ -131,10 +140,15 @@ fun ExpressiveWavyLinearProgress(
             waveSpeed = if (reducedMotion || waveAmplitudeFactor == 0f) 0.dp else wavelengthDp,
         )
     } else if (reducedMotion) {
-        // Static high-contrast pill segment when indeterminate under reduced motion.
+        // Static high-contrast pill segment under reduced motion with authentic indeterminate semantics.
         LinearWavyProgressIndicator(
             progress = { 0.38f },
-            modifier = modifier.height(containerHeight),
+            modifier = modifier
+                .height(containerHeight)
+                .clearAndSetSemantics {
+                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                    contentDescription = loadingDescription
+                },
             color = color,
             trackColor = trackColor,
             stroke = stroke,
@@ -147,7 +161,9 @@ fun ExpressiveWavyLinearProgress(
         )
     } else {
         LinearWavyProgressIndicator(
-            modifier = modifier.height(containerHeight),
+            modifier = modifier
+                .height(containerHeight)
+                .semantics { contentDescription = loadingDescription },
             color = color,
             trackColor = trackColor,
             stroke = stroke,
@@ -179,6 +195,7 @@ fun ExpressiveWavyCircularProgress(
 ) {
     val reducedMotion = rememberExpressiveReducedMotion()
     val density = LocalDensity.current
+    val loadingDescription = stringResource(R.string.ax_loading)
     val strokePx = with(density) { strokeWidth.toPx() }
     val stroke = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round) }
     val maxAmplitudeFraction = if (reducedMotion || amplitudeDp <= 0.dp) {
@@ -226,7 +243,12 @@ fun ExpressiveWavyCircularProgress(
     } else if (reducedMotion) {
         CircularWavyProgressIndicator(
             progress = { 0.65f },
-            modifier = modifier.size(size),
+            modifier = modifier
+                .size(size)
+                .clearAndSetSemantics {
+                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                    contentDescription = loadingDescription
+                },
             color = color,
             trackColor = trackColor,
             stroke = stroke,
@@ -238,7 +260,9 @@ fun ExpressiveWavyCircularProgress(
         )
     } else {
         CircularWavyProgressIndicator(
-            modifier = modifier.size(size),
+            modifier = modifier
+                .size(size)
+                .semantics { contentDescription = loadingDescription },
             color = color,
             trackColor = trackColor,
             stroke = stroke,
@@ -278,10 +302,11 @@ fun ExpressiveMorphLoadingIndicator(
     polygons: List<RoundedPolygon> = ExpressiveLoadingDefaults.MorphSequence,
 ) {
     val reducedMotion = rememberExpressiveReducedMotion()
+    val loadingDescription = stringResource(R.string.ax_loading)
     val sizedModifier = modifier.size(size)
 
-    if (progress != null || reducedMotion) {
-        val resolvedProgress = progress?.coerceIn(0f, 1f) ?: 0.33f
+    if (progress != null) {
+        val resolvedProgress = progress.takeUnless { it.isNaN() }?.coerceIn(0f, 1f) ?: 0f
         if (contained) {
             ContainedLoadingIndicator(
                 progress = { resolvedProgress },
@@ -299,10 +324,15 @@ fun ExpressiveMorphLoadingIndicator(
                 polygons = polygons,
             )
         }
-    } else {
+    } else if (reducedMotion) {
+        val indeterminateModifier = sizedModifier.clearAndSetSemantics {
+            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+            contentDescription = loadingDescription
+        }
         if (contained) {
             ContainedLoadingIndicator(
-                modifier = sizedModifier,
+                progress = { 0.33f },
+                modifier = indeterminateModifier,
                 containerColor = containerColor,
                 indicatorColor = indicatorColor,
                 containerShape = containerShape,
@@ -310,7 +340,28 @@ fun ExpressiveMorphLoadingIndicator(
             )
         } else {
             LoadingIndicator(
-                modifier = sizedModifier,
+                progress = { 0.33f },
+                modifier = indeterminateModifier,
+                color = indicatorColor,
+                polygons = polygons,
+            )
+        }
+    } else {
+        val indeterminateModifier = sizedModifier.semantics {
+            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+            contentDescription = loadingDescription
+        }
+        if (contained) {
+            ContainedLoadingIndicator(
+                modifier = indeterminateModifier,
+                containerColor = containerColor,
+                indicatorColor = indicatorColor,
+                containerShape = containerShape,
+                polygons = polygons,
+            )
+        } else {
+            LoadingIndicator(
+                modifier = indeterminateModifier,
                 color = indicatorColor,
                 polygons = polygons,
             )

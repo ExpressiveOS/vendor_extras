@@ -18,6 +18,8 @@
 
 package com.android.axion.compose.preferences
 
+import android.content.Context
+import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -44,12 +46,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.android.axion.compose.R
 import com.android.axion.compose.expressive.rememberExpressiveHaptics
 import com.android.axion.compose.theme.EmphasizedTabularStyle
+import java.util.Calendar
 
 @Composable
 fun SecureTimePreference(
@@ -60,6 +64,7 @@ fun SecureTimePreference(
     position: PreferencePosition = LocalPreferencePosition.current,
     dependencyKey: String? = null
 ) {
+    val context = LocalContext.current
     val (value, setValue) = rememberSecureSettingStringState(key, defaultValue)
     val enabled = if (dependencyKey != null) {
         rememberSecureSettingBoolean(dependencyKey, true)
@@ -68,7 +73,7 @@ fun SecureTimePreference(
     }
 
     var showDialog by remember { mutableStateOf(false) }
-    val formattedTime = formatTimeString(value)
+    val formattedTime = formatTimeString(context, value)
 
     BasePreference(
         title = title,
@@ -114,14 +119,16 @@ private fun TimePickerDialog(
     onTimeSelected: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val haptics = rememberExpressiveHaptics()
-    val initialHour = initialTime.take(2).toIntOrNull() ?: 0
-    val initialMinute = initialTime.takeLast(2).toIntOrNull() ?: 0
+    val initialHour = (initialTime.take(2).toIntOrNull() ?: 0).coerceIn(0, 23)
+    val initialMinute = (initialTime.takeLast(2).toIntOrNull() ?: 0).coerceIn(0, 59)
+    val is24Hour = DateFormat.is24HourFormat(context)
 
     val timePickerState = rememberTimePickerState(
         initialHour = initialHour,
         initialMinute = initialMinute,
-        is24Hour = true,
+        is24Hour = is24Hour,
     )
 
     AlertDialog(
@@ -174,8 +181,14 @@ private fun TimePickerDialog(
     )
 }
 
-private fun formatTimeString(time: String): String {
-    val hour = time.take(2).toIntOrNull() ?: 0
-    val minute = time.takeLast(2).toIntOrNull() ?: 0
-    return String.format("%02d:%02d", hour, minute)
+private fun formatTimeString(context: Context, time: String): String {
+    val hour = (time.take(2).toIntOrNull() ?: 0).coerceIn(0, 23)
+    val minute = (time.takeLast(2).toIntOrNull() ?: 0).coerceIn(0, 59)
+    val calendar = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, hour)
+        set(Calendar.MINUTE, minute)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return DateFormat.getTimeFormat(context).format(calendar.time)
 }

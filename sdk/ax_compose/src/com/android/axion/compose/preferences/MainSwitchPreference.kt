@@ -22,7 +22,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -34,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -113,16 +113,17 @@ fun MainSwitchPreference(
                 .heightIn(min = PreferenceTokens.MinHeight)
                 .clip(RoundedCornerShape(cornerRadius))
                 .background(containerColor)
-                .clickable(
+                .toggleable(
+                    value = checked,
                     interactionSource = interactionSource,
                     indication = ripple(),
                     enabled = enabled,
                     role = Role.Switch,
-                ) {
-                    val next = !checked
-                    haptics.performToggle(next)
-                    onCheckedChange(next)
-                }
+                    onValueChange = { next ->
+                        haptics.performToggle(next)
+                        onCheckedChange(next)
+                    },
+                )
                 .padding(
                     start = PreferenceTokens.MainSwitchPaddingStart,
                     end = PreferenceTokens.MainSwitchPaddingEnd,

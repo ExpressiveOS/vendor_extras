@@ -16,6 +16,8 @@
 package com.android.axion.compose.navigation
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -30,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.android.axion.compose.expressive.rememberExpressiveReducedMotion
 
 class AxRouteNavigator internal constructor(
     val route: String?,
@@ -117,6 +120,7 @@ fun AxRouteAnimatedContent(
     label: String = "axRouteTransition",
     content: @Composable (String?) -> Unit,
 ) {
+    val reducedMotion = rememberExpressiveReducedMotion()
     val motionScheme = MaterialTheme.motionScheme
     val transitionState = AxRouteTransitionState(targetRoute, isForward)
     AnimatedContent(
@@ -124,22 +128,26 @@ fun AxRouteAnimatedContent(
         modifier = modifier,
         contentKey = { state -> state.route },
         transitionSpec = {
-            val transform = if (targetState.isForward) {
-                (slideInHorizontally(motionScheme.defaultSpatialSpec()) { it }
-                        + fadeIn(motionScheme.defaultEffectsSpec()))
-                    .togetherWith(
-                        slideOutHorizontally(motionScheme.defaultSpatialSpec()) { -it / 3 }
-                                + fadeOut(motionScheme.defaultEffectsSpec())
-                    )
+            if (reducedMotion) {
+                (EnterTransition.None togetherWith ExitTransition.None) using null
             } else {
-                (slideInHorizontally(motionScheme.defaultSpatialSpec()) { -it / 3 }
-                        + fadeIn(motionScheme.defaultEffectsSpec()))
-                    .togetherWith(
-                        slideOutHorizontally(motionScheme.defaultSpatialSpec()) { it }
-                                + fadeOut(motionScheme.defaultEffectsSpec())
-                    )
+                val transform = if (targetState.isForward) {
+                    (slideInHorizontally(motionScheme.defaultSpatialSpec()) { it }
+                            + fadeIn(motionScheme.defaultEffectsSpec()))
+                        .togetherWith(
+                            slideOutHorizontally(motionScheme.defaultSpatialSpec()) { -it / 3 }
+                                    + fadeOut(motionScheme.defaultEffectsSpec())
+                        )
+                } else {
+                    (slideInHorizontally(motionScheme.defaultSpatialSpec()) { -it / 3 }
+                            + fadeIn(motionScheme.defaultEffectsSpec()))
+                        .togetherWith(
+                            slideOutHorizontally(motionScheme.defaultSpatialSpec()) { it }
+                                    + fadeOut(motionScheme.defaultEffectsSpec())
+                        )
+                }
+                transform using null
             }
-            transform using null
         },
         label = label,
         content = { state -> content(state.route) },

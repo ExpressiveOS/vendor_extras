@@ -1,5 +1,5 @@
 /*
- * Copyright 2025-2026 AxionOS
+ * Copyright (C) 2025-2026 AxionOS
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -50,10 +51,14 @@ import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.android.axion.compose.R
 import com.android.axion.compose.expressive.rememberExpressiveHaptics
 import com.android.axion.compose.expressive.rememberExpressiveReducedMotion
 import kotlin.math.roundToInt
@@ -79,6 +84,8 @@ fun <T> DraggablePreferenceGroup(
     var draggedIndex by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val targetIndex = dragTargetIndex(draggedIndex, dragOffset, items.size, stepPx)
+    val moveUpLabel = stringResource(R.string.ax_move_up)
+    val moveDownLabel = stringResource(R.string.ax_move_down)
 
     LaunchedEffect(targetIndex) {
         if (draggedIndex != -1 && targetIndex != -1) {
@@ -128,6 +135,18 @@ fun <T> DraggablePreferenceGroup(
                         title = itemTitle(value),
                         summary = summary,
                         deleteContentDescription = deleteContentDescription,
+                        moveUpLabel = moveUpLabel,
+                        moveDownLabel = moveDownLabel,
+                        canMoveUp = index > 0,
+                        canMoveDown = index < items.lastIndex,
+                        onMoveUp = {
+                            haptics.performStepTick()
+                            onMove(index, index - 1)
+                        },
+                        onMoveDown = {
+                            haptics.performStepTick()
+                            onMove(index, index + 1)
+                        },
                         isDragging = isDragging,
                         dragOffset = if (isDragging) dragOffset else 0f,
                         displacedOffset = if (isDragging) 0f else displacedOffset,
@@ -151,6 +170,12 @@ private fun <T> DraggablePreference(
     title: String,
     summary: String?,
     deleteContentDescription: String?,
+    moveUpLabel: String,
+    moveDownLabel: String,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
     isDragging: Boolean,
     dragOffset: Float,
     displacedOffset: Float,
@@ -166,6 +191,7 @@ private fun <T> DraggablePreference(
     val reducedMotion = rememberExpressiveReducedMotion()
     val position = LocalPreferencePosition.current
     val shape = preferenceShape(position)
+    val reorderDesc = stringResource(R.string.ax_drag_to_reorder, title)
     val animatedDisplacement by animateFloatAsState(
         targetValue = displacedOffset,
         animationSpec = if (reducedMotion) {
@@ -197,16 +223,9 @@ private fun <T> DraggablePreference(
 
     @Composable
     fun DragHandle() {
-        Icon(
-            imageVector = Icons.Rounded.DragHandle,
-            contentDescription = null,
-            tint = if (isDragging) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+        Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(48.dp)
                 .then(
                     if (dragEnabled) {
                         Modifier.pointerInput(item) {
@@ -248,7 +267,40 @@ private fun <T> DraggablePreference(
                         Modifier
                     },
                 ),
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.DragHandle,
+                contentDescription = if (dragEnabled) reorderDesc else null,
+                tint = if (isDragging) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
+
+    val reorderActions = remember(canMoveUp, canMoveDown, moveUpLabel, moveDownLabel, onMoveUp, onMoveDown) {
+        buildList {
+            if (canMoveUp) {
+                add(
+                    CustomAccessibilityAction(label = moveUpLabel) {
+                        onMoveUp()
+                        true
+                    },
+                )
+            }
+            if (canMoveDown) {
+                add(
+                    CustomAccessibilityAction(label = moveDownLabel) {
+                        onMoveDown()
+                        true
+                    },
+                )
+            }
+        }
     }
 
     Box(
@@ -267,7 +319,13 @@ private fun <T> DraggablePreference(
             title = title,
             summary = summary,
             customIcon = { DragHandle() },
-            modifier = Modifier.clickable(enabled = !isAnyDragging) { onItemClick(item) },
+            modifier = Modifier
+                .semantics {
+                    if (reorderActions.isNotEmpty()) {
+                        customActions = reorderActions
+                    }
+                }
+                .clickable(enabled = !isAnyDragging) { onItemClick(item) },
             widget = {
                 val deleteAction = onItemDelete
                 if (deleteAction != null) {

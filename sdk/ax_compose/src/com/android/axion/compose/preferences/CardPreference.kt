@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
@@ -79,7 +80,7 @@ fun CardPreference(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = PreferenceTokens.MinHeight)
-                .clip(RoundedCornerShape(PreferenceTokens.CornerRadiusPill))
+                .clip(RoundedCornerShape(PreferenceTokens.CornerRadiusOuter))
                 .background(containerColor)
                 .then(
                     if (onClick != null) {
@@ -87,6 +88,7 @@ fun CardPreference(
                             interactionSource = interactionSource,
                             indication = ripple(),
                             enabled = enabled,
+                            role = Role.Button,
                             onClick = {
                                 haptics.performConfirm()
                                 onClick()
@@ -187,7 +189,7 @@ fun CardPreference(
                     Icon(
                         imageVector = trailingIcon,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
+                        tint = contentColor,
                         modifier = Modifier.size(24.dp),
                     )
                 }

@@ -49,6 +49,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.android.axion.compose.R
 import com.android.axion.compose.expressive.rememberExpressiveHaptics
 import com.android.axion.compose.theme.EmphasizedTabularStyle
+import java.text.NumberFormat
+import java.text.ParsePosition
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -98,22 +101,38 @@ fun EditableSliderPreference(
     )
 
     if (showEditDialog && enabled && onValueClick == null) {
-        var inputText by remember(value) { mutableStateOf(formatNumericSliderValue(value)) }
-        val rangeHint = "${formatNumericSliderValue(valueRange.start)} – ${formatNumericSliderValue(valueRange.endInclusive)}"
+        val locale = Locale.getDefault()
+        val minText = remember(valueRange.start, locale) {
+            formatNumericSliderValue(valueRange.start, locale)
+        }
+        val maxText = remember(valueRange.endInclusive, locale) {
+            formatNumericSliderValue(valueRange.endInclusive, locale)
+        }
+        var inputText by remember(value, showEditDialog) {
+            mutableStateOf(formatNumericSliderValue(value, locale))
+        }
+        var isError by remember(showEditDialog) { mutableStateOf(false) }
+        val rangeHint = "$minText – $maxText"
+        val invalidErrorText = stringResource(R.string.ax_slider_invalid_value, minText, maxText)
 
         fun commitInput() {
-            val parsed = inputText.trim().toFloatOrNull() ?: return
-            val clamped = parsed.coerceIn(valueRange.start, valueRange.endInclusive)
+            val parsed = parseNumericSliderValue(inputText, locale)
+            if (parsed == null || parsed < valueRange.start || parsed > valueRange.endInclusive) {
+                isError = true
+                haptics.performBoundaryBump()
+                return
+            }
             val resolved = if (steps > 0 && valueRange.endInclusive > valueRange.start) {
                 val stepSize = (valueRange.endInclusive - valueRange.start) / (steps + 1)
-                val stepIndex = ((clamped - valueRange.start) / stepSize).roundToInt()
+                val stepIndex = ((parsed - valueRange.start) / stepSize).roundToInt()
                 (valueRange.start + stepIndex * stepSize).coerceIn(
                     valueRange.start,
                     valueRange.endInclusive,
                 )
             } else {
-                clamped
+                parsed
             }
+            isError = false
             haptics.performConfirm()
             onValueChange(resolved)
             onValueChangeFinished()
@@ -141,8 +160,22 @@ fun EditableSliderPreference(
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = inputText,
-                        onValueChange = { inputText = it },
+                        onValueChange = {
+                            inputText = it
+                            if (isError) isError = false
+                        },
                         label = { Text(stringResource(R.string.ax_slider_value_label)) },
+                        isError = isError,
+                        supportingText = if (isError) {
+                            {
+                                Text(
+                                    text = invalidErrorText,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        } else {
+                            null
+                        },
                         singleLine = true,
                         textStyle = EmphasizedTabularStyle(MaterialTheme.typography.bodyLarge),
                         keyboardOptions = KeyboardOptions(
@@ -184,11 +217,31 @@ fun EditableSliderPreference(
     }
 }
 
-private fun formatNumericSliderValue(value: Float): String {
+private fun formatNumericSliderValue(value: Float, locale: Locale): String {
     val roundedInt = value.roundToInt()
-    return if (abs(value - roundedInt.toFloat()) < 0.001f) {
-        roundedInt.toString()
-    } else {
-        String.format("%.2f", value).trimEnd('0').trimEnd('.')
+    if (abs(value - roundedInt.toFloat()) < 0.001f) {
+        return NumberFormat.getIntegerInstance(locale).apply {
+            isGroupingUsed = false
+        }.format(roundedInt)
     }
+    return NumberFormat.getNumberInstance(locale).apply {
+        isGroupingUsed = false
+        minimumFractionDigits = 0
+        maximumFractionDigits = 2
+    }.format(value)
+}
+
+private fun parseNumericSliderValue(raw: String, locale: Locale): Float? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    val formatter = NumberFormat.getNumberInstance(locale).apply {
+        isGroupingUsed = false
+    }
+    val pos = ParsePosition(0)
+    val parsedLocale = formatter.parse(trimmed, pos)?.toFloat()
+    if (parsedLocale != null && pos.index == trimmed.length && parsedLocale.isFinite()) {
+        return parsedLocale
+    }
+    val normalized = trimmed.replace(',', '.')
+    return normalized.toFloatOrNull()?.takeIf { it.isFinite() }
 }

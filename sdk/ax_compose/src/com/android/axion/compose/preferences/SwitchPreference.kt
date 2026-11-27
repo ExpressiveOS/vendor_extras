@@ -19,8 +19,8 @@
 package com.android.axion.compose.preferences
 
 import android.graphics.drawable.Drawable
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -60,16 +60,17 @@ fun SwitchPreference(
         iconTint = iconTint,
         iconBackgroundColor = iconBackgroundColor,
         position = position,
-        modifier = modifier.clickable(
+        modifier = modifier.toggleable(
+            value = checked,
             interactionSource = interactionSource,
             indication = ripple(),
             enabled = enabled,
             role = Role.Switch,
-        ) {
-            val next = !checked
-            haptics.performToggle(next)
-            onCheckedChange(next)
-        },
+            onValueChange = { next ->
+                haptics.performToggle(next)
+                onCheckedChange(next)
+            },
+        ),
         widget = {
             ExpressiveSwitch(
                 checked = checked,

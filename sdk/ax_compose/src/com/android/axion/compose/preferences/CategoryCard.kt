@@ -28,7 +28,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -45,7 +45,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.axion.compose.expressive.rememberExpressiveHaptics
@@ -58,7 +60,8 @@ fun CategoryCard(
     gradientColors: List<Color>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    height: Dp = 140.dp
+    height: Dp = 140.dp,
+    contentColor: Color = Color.Unspecified,
 ) {
     val reducedMotion = rememberExpressiveReducedMotion()
     val haptics = rememberExpressiveHaptics()
@@ -74,15 +77,32 @@ fun CategoryCard(
         label = "CategoryCardScale",
     )
 
+    val resolvedContentColor = if (contentColor != Color.Unspecified) {
+        contentColor
+    } else {
+        val avgLuminance = if (gradientColors.isNotEmpty()) {
+            gradientColors.map { it.luminance() }.average().toFloat()
+        } else {
+            0f
+        }
+        if (avgLuminance > 0.45f) {
+            val candidate = MaterialTheme.colorScheme.onPrimaryContainer
+            if (candidate.luminance() < 0.35f) candidate else Color(0xFF1C1B1F)
+        } else {
+            Color.White
+        }
+    }
+
     Box(
         modifier = modifier
-            .height(height)
+            .heightIn(min = height)
             .scale(scale)
             .clip(ExpressiveShapes.large)
             .background(Brush.linearGradient(colors = gradientColors))
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(color = Color.White),
+                indication = ripple(color = resolvedContentColor),
+                role = Role.Button,
                 onClick = {
                     haptics.performConfirm()
                     onClick()
@@ -99,13 +119,13 @@ fun CategoryCard(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(ExpressiveShapes.medium)
-                    .background(Color.White.copy(alpha = 0.22f)),
+                    .background(resolvedContentColor.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = resolvedContentColor,
                     modifier = Modifier.size(28.dp),
                 )
             }
@@ -113,7 +133,7 @@ fun CategoryCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLargeEmphasized,
-                color = Color.White,
+                color = resolvedContentColor,
             )
         }
     }
@@ -144,13 +164,14 @@ fun CategoryCardTonal(
 
     Box(
         modifier = modifier
-            .height(height)
+            .heightIn(min = height)
             .scale(scale)
             .clip(ExpressiveShapes.large)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
+                role = Role.Button,
                 onClick = {
                     haptics.performConfirm()
                     onClick()

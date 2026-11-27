@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -84,7 +85,10 @@ fun BasePreference(
         if (customIcon != null) {
             Box(
                 modifier = Modifier
-                    .size(PreferenceTokens.IconFrameSize)
+                    .defaultMinSize(
+                        minWidth = PreferenceTokens.IconFrameSize,
+                        minHeight = PreferenceTokens.IconFrameSize,
+                    )
                     .alpha(contentAlpha),
                 contentAlignment = Alignment.Center,
             ) {

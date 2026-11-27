@@ -28,11 +28,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarColors
@@ -49,7 +47,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -79,8 +79,27 @@ fun ExpressiveFloatingToolbar(
     val reducedMotion = rememberExpressiveReducedMotion()
 
     if (floatingActionButton != null) {
+        val view = LocalView.current
+        val blurActive = rememberExpressiveBlurActive(enabled = frosted)
+        val hasWindowBlur = view.hasRealWindowBlurBacking(applyDialogWindowBlur = false)
+        val darkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+        val effectiveContainerColor = if (frosted && blurActive && hasWindowBlur) {
+            val alpha = resolveExpressiveScrimAlpha(
+                requestedAlpha = if (darkTheme) {
+                    ExpressiveBlurDefaults.DarkScrimAlphaFloor
+                } else {
+                    ExpressiveBlurDefaults.LightScrimAlphaFloor
+                },
+                darkTheme = darkTheme,
+                blurActive = true,
+            )
+            containerColor.copy(alpha = alpha)
+        } else {
+            containerColor
+        }
         val colors: FloatingToolbarColors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-            toolbarContainerColor = containerColor,
+            toolbarContainerColor = effectiveContainerColor,
+            toolbarContentColor = contentColor,
         )
         HorizontalFloatingToolbar(
             expanded = expanded,
@@ -97,8 +116,15 @@ fun ExpressiveFloatingToolbar(
             },
             expandedShadowElevation = elevation,
             collapsedShadowElevation = elevation,
-            content = content,
-        )
+        ) {
+            if (leadingContent != null) {
+                leadingContent()
+            }
+            content()
+            if (trailingContent != null) {
+                trailingContent()
+            }
+        }
     } else if (frosted) {
         ExpressiveBlurSurface(
             modifier = modifier.shadow(
@@ -187,7 +213,7 @@ private fun ExpressiveToolbarRow(
 
 /**
  * Icon action inside an [ExpressiveFloatingToolbar] that morphs between pill and squircle on
- * press/selection with tactile haptic feedback.
+ * press/selection with tactile haptic feedback and TalkBack selected semantics.
  */
 @Composable
 fun ExpressiveToolbarIconButton(
@@ -214,6 +240,7 @@ fun ExpressiveToolbarIconButton(
         },
         enabled = enabled,
         onClick = onClick,
+        selected = selected,
         modifier = modifier.size(48.dp),
     ) {
         Icon(

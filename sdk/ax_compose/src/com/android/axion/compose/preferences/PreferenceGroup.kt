@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -52,8 +53,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.android.axion.compose.R
 import com.android.axion.compose.expressive.rememberExpressiveHaptics
 import com.android.axion.compose.expressive.rememberExpressiveReducedMotion
 
@@ -101,6 +108,16 @@ fun PreferenceGroup(
     Column(modifier = modifier) {
         if (title != null) {
             if (collapsible) {
+                val toggleLabel = if (expanded) {
+                    stringResource(R.string.ax_collapse)
+                } else {
+                    stringResource(R.string.ax_expand)
+                }
+                val expandedStateDesc = if (expanded) {
+                    stringResource(R.string.ax_expanded)
+                } else {
+                    stringResource(R.string.ax_collapsed)
+                }
                 val titleShape = if (expanded && items.isNotEmpty()) {
                     RoundedCornerShape(
                         topStart = PreferenceTokens.CornerRadiusOuter,
@@ -115,9 +132,17 @@ fun PreferenceGroup(
                     modifier = Modifier
                         .padding(bottom = if (expanded && items.isNotEmpty()) spacing else 0.dp)
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clip(titleShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .clickable {
+                        .semantics(mergeDescendants = true) {
+                            heading()
+                            stateDescription = expandedStateDesc
+                        }
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = toggleLabel,
+                        ) {
                             val next = !expanded
                             haptics.performToggle(next)
                             expanded = next
@@ -144,7 +169,7 @@ fun PreferenceGroup(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ExpandMore,
-                            contentDescription = if (expanded) "Collapse" else "Expand",
+                            contentDescription = toggleLabel,
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier
                                 .size(18.dp)
@@ -159,6 +184,7 @@ fun PreferenceGroup(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .semantics { heading() }
                         .padding(
                             start = PreferenceTokens.CategoryPaddingStart,
                             bottom = PreferenceTokens.CategoryPaddingBottom,

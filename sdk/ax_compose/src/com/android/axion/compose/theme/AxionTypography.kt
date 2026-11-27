@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -74,6 +75,7 @@ private fun createNamedDeviceFontFamily(familyName: String): FontFamily {
         Font(name, FontWeight.Medium, FontStyle.Italic),
         Font(name, FontWeight.SemiBold, FontStyle.Italic),
         Font(name, FontWeight.Bold, FontStyle.Italic),
+        Font(name, FontWeight.ExtraBold, FontStyle.Italic),
     )
 }
 
@@ -96,6 +98,7 @@ private class AxionFontFamily(context: Context) {
         fontSize = size,
         lineHeight = lineHeight,
         letterSpacing = tracking,
+        hyphens = Hyphens.None,
     )
 
     fun brandEmphasized(
@@ -109,6 +112,7 @@ private class AxionFontFamily(context: Context) {
         fontSize = size,
         lineHeight = lineHeight,
         letterSpacing = tracking,
+        hyphens = Hyphens.None,
     )
 
     fun plain(
@@ -116,12 +120,14 @@ private class AxionFontFamily(context: Context) {
         lineHeight: TextUnit,
         weight: FontWeight = FontWeight.Normal,
         tracking: TextUnit = 0.01.em,
+        hyphens: Hyphens = Hyphens.Auto,
     ): TextStyle = expressiveStyle(
         fontFamily = plain,
         fontWeight = weight,
         fontSize = size,
         lineHeight = lineHeight,
         letterSpacing = tracking,
+        hyphens = hyphens,
     )
 
     fun plainEmphasized(
@@ -129,12 +135,14 @@ private class AxionFontFamily(context: Context) {
         lineHeight: TextUnit,
         weight: FontWeight = FontWeight.SemiBold,
         tracking: TextUnit = 0.005.em,
+        hyphens: Hyphens = Hyphens.Auto,
     ): TextStyle = expressiveStyle(
         fontFamily = plain,
         fontWeight = weight,
         fontSize = size,
         lineHeight = lineHeight,
         letterSpacing = tracking,
+        hyphens = hyphens,
     )
 
     companion object {
@@ -152,11 +160,17 @@ private class AxionFontFamily(context: Context) {
             val normalDevice = DeviceFontFamilyName(normal)
             val mediumDevice = DeviceFontFamilyName(medium)
             return FontFamily(
-                Font(normalDevice, FontWeight.Light),
-                Font(normalDevice, FontWeight.Normal),
-                Font(mediumDevice, FontWeight.Medium),
-                Font(mediumDevice, FontWeight.SemiBold),
-                Font(mediumDevice, FontWeight.Bold),
+                Font(normalDevice, FontWeight.Light, FontStyle.Normal),
+                Font(normalDevice, FontWeight.Normal, FontStyle.Normal),
+                Font(mediumDevice, FontWeight.Medium, FontStyle.Normal),
+                Font(mediumDevice, FontWeight.SemiBold, FontStyle.Normal),
+                Font(normalDevice, FontWeight.Bold, FontStyle.Normal),
+                Font(normalDevice, FontWeight.ExtraBold, FontStyle.Normal),
+                Font(normalDevice, FontWeight.Normal, FontStyle.Italic),
+                Font(mediumDevice, FontWeight.Medium, FontStyle.Italic),
+                Font(mediumDevice, FontWeight.SemiBold, FontStyle.Italic),
+                Font(normalDevice, FontWeight.Bold, FontStyle.Italic),
+                Font(normalDevice, FontWeight.ExtraBold, FontStyle.Italic),
             )
         }
 
@@ -174,13 +188,14 @@ private fun expressiveStyle(
     fontSize: TextUnit,
     lineHeight: TextUnit,
     letterSpacing: TextUnit = 0.em,
+    hyphens: Hyphens = Hyphens.None,
 ): TextStyle = TextStyle(
     fontFamily = fontFamily,
     fontWeight = fontWeight,
     fontSize = fontSize,
     lineHeight = lineHeight,
     letterSpacing = letterSpacing,
-    hyphens = Hyphens.Auto,
+    hyphens = hyphens,
 )
 
 private fun buildExpressiveTypography(context: Context): Typography {
@@ -207,24 +222,25 @@ private fun buildExpressiveTypography(context: Context): Typography {
         titleSmall = f.brand(14.sp, 20.sp, FontWeight.Medium, 0.005.em),
         titleSmallEmphasized = f.brandEmphasized(14.sp, 20.sp, FontWeight.SemiBold, 0.005.em),
 
-        bodyLarge = f.plain(16.sp, 24.sp, FontWeight.Normal, 0.01.em),
-        bodyLargeEmphasized = f.plainEmphasized(16.sp, 24.sp, FontWeight.Medium, 0.01.em),
-        bodyMedium = f.plain(14.sp, 20.sp, FontWeight.Normal, 0.015.em),
-        bodyMediumEmphasized = f.plainEmphasized(14.sp, 20.sp, FontWeight.Medium, 0.015.em),
-        bodySmall = f.plain(12.sp, 16.sp, FontWeight.Normal, 0.02.em),
-        bodySmallEmphasized = f.plainEmphasized(12.sp, 16.sp, FontWeight.Medium, 0.02.em),
+        bodyLarge = f.plain(16.sp, 24.sp, FontWeight.Normal, 0.01.em, Hyphens.Auto),
+        bodyLargeEmphasized = f.plainEmphasized(16.sp, 24.sp, FontWeight.Medium, 0.01.em, Hyphens.Auto),
+        bodyMedium = f.plain(14.sp, 20.sp, FontWeight.Normal, 0.015.em, Hyphens.Auto),
+        bodyMediumEmphasized = f.plainEmphasized(14.sp, 20.sp, FontWeight.Medium, 0.015.em, Hyphens.Auto),
+        bodySmall = f.plain(12.sp, 16.sp, FontWeight.Normal, 0.02.em, Hyphens.Auto),
+        bodySmallEmphasized = f.plainEmphasized(12.sp, 16.sp, FontWeight.Medium, 0.02.em, Hyphens.Auto),
 
-        labelLarge = f.plain(14.sp, 20.sp, FontWeight.Medium, 0.005.em),
-        labelLargeEmphasized = f.plainEmphasized(14.sp, 20.sp, FontWeight.SemiBold, 0.005.em),
-        labelMedium = f.plain(12.sp, 16.sp, FontWeight.Medium, 0.015.em),
-        labelMediumEmphasized = f.plainEmphasized(12.sp, 16.sp, FontWeight.SemiBold, 0.015.em),
-        labelSmall = f.plain(11.sp, 16.sp, FontWeight.Medium, 0.02.em),
-        labelSmallEmphasized = f.plainEmphasized(11.sp, 16.sp, FontWeight.SemiBold, 0.02.em),
+        labelLarge = f.plain(14.sp, 20.sp, FontWeight.Medium, 0.005.em, Hyphens.None),
+        labelLargeEmphasized = f.plainEmphasized(14.sp, 20.sp, FontWeight.SemiBold, 0.005.em, Hyphens.None),
+        labelMedium = f.plain(12.sp, 16.sp, FontWeight.Medium, 0.015.em, Hyphens.None),
+        labelMediumEmphasized = f.plainEmphasized(12.sp, 16.sp, FontWeight.SemiBold, 0.015.em, Hyphens.None),
+        labelSmall = f.plain(11.sp, 16.sp, FontWeight.Medium, 0.02.em, Hyphens.None),
+        labelSmallEmphasized = f.plainEmphasized(11.sp, 16.sp, FontWeight.SemiBold, 0.02.em, Hyphens.None),
     )
 }
 
 @Composable
 fun rememberAxionTypography(): Typography {
     val context = LocalContext.current
-    return remember(context) { buildExpressiveTypography(context) }
+    val configuration = LocalConfiguration.current
+    return remember(context, configuration) { buildExpressiveTypography(context) }
 }

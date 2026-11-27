@@ -82,7 +82,7 @@ class SettingsFlow @JvmOverloads constructor(
 @Composable
 fun rememberSettingsFlow(type: SettingsType): SettingsFlow {
     val contentResolver = LocalContext.current.contentResolver
-    return remember(type) { SettingsFlow(contentResolver, type) }
+    return remember(contentResolver, type) { SettingsFlow(contentResolver, type) }
 }
 
 @Composable
@@ -92,7 +92,7 @@ fun rememberSettingInt(
     default: Int = 0,
 ): State<Int> {
     val flow = rememberSettingsFlow(type)
-    return remember(key, type) { flow.observeInt(key, default) }
+    return remember(flow, key, type, default) { flow.observeInt(key, default) }
         .collectAsState(initial = flow.getInt(key, default))
 }
 
@@ -103,7 +103,7 @@ fun rememberSettingBoolean(
     default: Boolean = false,
 ): State<Boolean> {
     val flow = rememberSettingsFlow(type)
-    return remember(key, type) { flow.observeBoolean(key, default) }
+    return remember(flow, key, type, default) { flow.observeBoolean(key, default) }
         .collectAsState(initial = flow.getInt(key, if (default) 1 else 0) != 0)
 }
 
@@ -114,7 +114,7 @@ fun rememberSettingString(
     default: String = "",
 ): State<String> {
     val flow = rememberSettingsFlow(type)
-    return remember(key, type) { flow.observeString(key, default) }
+    return remember(flow, key, type, default) { flow.observeString(key, default) }
         .collectAsState(initial = flow.getString(key, default))
 }
 
@@ -125,6 +125,6 @@ fun rememberSettingFloat(
     default: Float = 0f,
 ): State<Float> {
     val flow = rememberSettingsFlow(type)
-    return remember(key, type) { flow.observeFloat(key, default) }
+    return remember(flow, key, type, default) { flow.observeFloat(key, default) }
         .collectAsState(initial = flow.getFloat(key, default))
 }

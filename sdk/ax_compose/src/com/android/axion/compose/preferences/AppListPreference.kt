@@ -18,7 +18,6 @@
 
 package com.android.axion.compose.preferences
 
-import android.graphics.drawable.Drawable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -37,6 +36,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -64,17 +64,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import com.android.axion.compose.R
 import com.android.axion.compose.expressive.rememberExpressiveHaptics
 import com.android.axion.compose.expressive.rememberExpressiveReducedMotion
 import com.android.axion.util.PackageManagerUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private data class AppInfo(val packageName: String, val label: String, val icon: Drawable?)
+private data class AppInfo(
+    val packageName: String,
+    val label: String,
+    val iconBitmap: ImageBitmap?,
+)
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -83,16 +92,18 @@ fun AppListPreference(
     title: String,
     modifier: Modifier = Modifier,
     description: String? = null,
-    emptyText: String = "No apps selected",
-    addButtonText: String = "Add apps",
+    emptyText: String = stringResource(R.string.ax_no_apps_selected),
+    addButtonText: String = stringResource(R.string.ax_add_apps),
     onAddClicked: (currentPackages: Set<String>) -> Unit,
     position: PreferencePosition = LocalPreferencePosition.current,
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val packageManager = context.packageManager
     val shape = preferenceShape(position)
     val reducedMotion = rememberExpressiveReducedMotion()
     val haptics = rememberExpressiveHaptics()
+    val iconPx = with(density) { 24.dp.roundToPx().coerceAtLeast(24) }
 
     val flow = rememberSettingsFlow(SettingsType.SECURE)
     val savedString by rememberSettingString(settingKey, SettingsType.SECURE)
@@ -102,17 +113,20 @@ fun AppListPreference(
     }
     var appsInfo by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
 
-    LaunchedEffect(selectedPackages) {
-        withContext(Dispatchers.IO) {
-            appsInfo = selectedPackages
+    LaunchedEffect(selectedPackages, iconPx) {
+        appsInfo = withContext(Dispatchers.IO) {
+            selectedPackages
                 .mapNotNull { pkg ->
                     val info = PackageManagerUtils.getApplicationInfo(context, pkg)
                         ?: return@mapNotNull null
                     val icon = PackageManagerUtils.loadApplicationIcon(packageManager, info)
+                    val bitmap = runCatching {
+                        icon?.toBitmap(iconPx, iconPx)?.asImageBitmap()
+                    }.getOrNull()
                     AppInfo(
-                        pkg,
-                        PackageManagerUtils.loadApplicationLabel(packageManager, info).toString(),
-                        icon,
+                        packageName = pkg,
+                        label = PackageManagerUtils.loadApplicationLabel(packageManager, info).toString(),
+                        iconBitmap = bitmap,
                     )
                 }
                 .sortedBy { it.label.lowercase() }
@@ -164,9 +178,9 @@ fun AppListPreference(
                         shape = CircleShape,
                         label = { Text(app.label) },
                         leadingIcon = {
-                            app.icon?.let { icon ->
+                            app.iconBitmap?.let { bitmap ->
                                 Image(
-                                    bitmap = icon.toBitmap(24, 24).asImageBitmap(),
+                                    bitmap = bitmap,
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp).clip(CircleShape),
                                 )
@@ -175,7 +189,7 @@ fun AppListPreference(
                         trailingIcon = {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Remove",
+                                contentDescription = stringResource(R.string.ax_remove_app, app.label),
                                 modifier = Modifier.size(18.dp),
                             )
                         },
@@ -251,12 +265,14 @@ private fun AppListAddButton(text: String, onClick: () -> Unit) {
 
     Row(
         modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .scale(scale)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primary)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
+                role = Role.Button,
                 onClick = onClick,
             )
             .padding(horizontal = 20.dp, vertical = 12.dp),

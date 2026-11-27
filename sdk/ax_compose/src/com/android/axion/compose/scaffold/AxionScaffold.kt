@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -56,6 +57,7 @@ import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +74,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
@@ -80,13 +83,13 @@ import androidx.compose.ui.text.lerp as lerpComposeTextStyle
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isUnspecified
 import androidx.compose.ui.unit.lerp as lerpComposeTextUnit
 import androidx.compose.ui.util.lerp
+import com.android.axion.compose.R
 import com.android.axion.compose.expressive.rememberExpressiveHaptics
 import com.android.axion.compose.expressive.rememberExpressiveReducedMotion
 import kotlin.math.abs
@@ -158,18 +161,13 @@ fun AxionPinnedTopAppBar(
 ) {
     TopAppBar(
         title = {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, fontScale = 1f),
-            ) {
-                Text(
-                    text = title,
-                    modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                text = title,
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         },
         modifier = modifier,
         navigationIcon = navigationIcon,
@@ -192,6 +190,7 @@ fun AxionLargeTopAppBar(
     modifier: Modifier = Modifier,
     collapsedByDefault: Boolean = false,
     containerColor: Color = MaterialTheme.colorScheme.surface,
+    scrolledContainerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     navigationIcon: @Composable () -> Unit = {},
     titleContent: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
@@ -199,7 +198,7 @@ fun AxionLargeTopAppBar(
     val reducedMotion = rememberExpressiveReducedMotion()
     val colors = AxionTopAppBarColors(
         containerColor = containerColor,
-        scrolledContainerColor = containerColor,
+        scrolledContainerColor = scrolledContainerColor,
         navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
         titleContentColor = MaterialTheme.colorScheme.onSurface,
         actionIconContentColor = MaterialTheme.colorScheme.primary,
@@ -211,24 +210,63 @@ fun AxionLargeTopAppBar(
         MaterialTheme.typography.titleLargeEmphasized.copy(textMotion = TextMotion.Animated)
 
     val density = LocalDensity.current
-    val pinnedHeightPx = density.run { PinnedHeight.toPx() }
+    val basePinnedHeightPx = density.run { PinnedHeight.toPx() }
     val titleBottomPaddingPx = density.run { LargeTitleBottomPadding.roundToPx() }
-    val maxHeightPx = density.run { MaxHeight.toPx() }
+    val baseMaxHeightPx = density.run { MaxHeight.toPx() }
+
+    // Respect system font scaling up to 200% (WCAG 1.4.4) without clipping or overlapping nav controls.
+    val collapsedLineHeightPx = with(density) {
+        if (collapsedTextStyle.lineHeight.isUnspecified) {
+            collapsedTextStyle.fontSize.toPx() * 1.25f
+        } else {
+            collapsedTextStyle.lineHeight.toPx()
+        }
+    }
+    val expandedLineHeightPx = with(density) {
+        if (expandedTextStyle.lineHeight.isUnspecified) {
+            expandedTextStyle.fontSize.toPx() * 1.25f
+        } else {
+            expandedTextStyle.lineHeight.toPx()
+        }
+    }
+    val pinnedHeightPx = maxOf(
+        basePinnedHeightPx,
+        collapsedLineHeightPx + with(density) { 16.dp.toPx() },
+    )
+    val maxHeightPx = if (density.fontScale > 1.05f) {
+        maxOf(
+            baseMaxHeightPx,
+            pinnedHeightPx + expandedLineHeightPx * 2f + titleBottomPaddingPx + with(density) { 8.dp.toPx() },
+        )
+    } else {
+        baseMaxHeightPx
+    }
     val heightOffsetLimit = pinnedHeightPx - maxHeightPx
 
-    LaunchedEffect(heightOffsetLimit) { scrollBehavior.state.heightOffsetLimit = heightOffsetLimit }
+    var hasCollapsedInitially by rememberSaveable { mutableStateOf(!collapsedByDefault) }
 
-    if (collapsedByDefault) {
-        var hasCollapsedInitially by rememberSaveable { mutableStateOf(false) }
-        LaunchedEffect(scrollBehavior) {
-            if (!hasCollapsedInitially) {
-                with(scrollBehavior.state) { heightOffset = heightOffsetLimit }
-                hasCollapsedInitially = true
-            }
+    SideEffect {
+        if (scrollBehavior.state.heightOffsetLimit != heightOffsetLimit) {
+            scrollBehavior.state.heightOffsetLimit = heightOffsetLimit
+        }
+        if (collapsedByDefault && !hasCollapsedInitially) {
+            scrollBehavior.state.heightOffset = heightOffsetLimit
+            hasCollapsedInitially = true
         }
     }
 
-    val collapsedFraction = scrollBehavior.state.collapsedFraction
+    val effectiveHeightOffset = if (collapsedByDefault && !hasCollapsedInitially) {
+        heightOffsetLimit
+    } else {
+        scrollBehavior.state.heightOffset
+    }
+    val collapsedFraction = if (collapsedByDefault && !hasCollapsedInitially) {
+        1f
+    } else if (heightOffsetLimit != 0f) {
+        (effectiveHeightOffset / heightOffsetLimit).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
     val appBarContainerColor = colors.containerColor(collapsedFraction)
 
     val actionsRow = @Composable {
@@ -260,7 +298,7 @@ fun AxionLargeTopAppBar(
             Modifier
         }
 
-    val currentAppBarHeightPx = maxHeightPx + scrollBehavior.state.heightOffset
+    val currentAppBarHeightPx = (maxHeightPx + effectiveHeightOffset).coerceAtLeast(pinnedHeightPx)
     val interpolatedTextStyle = lerpTextStyle(
         expandedTextStyle,
         collapsedTextStyle,
@@ -269,7 +307,7 @@ fun AxionLargeTopAppBar(
     val navIconPaddingStartPx = density.run { NavIconPaddingStart.toPx() }
     val navIconPaddingEndPx = density.run { NavIconPaddingEnd.toPx() }
     val expandedTitlePaddingStartPx = density.run { ExpandedTitlePaddingStart.toPx() }
-    val currentMaxLines = if (collapsedFraction < 0.5f) 3 else 1
+    val currentMaxLines = if (collapsedFraction < 0.5f) 2 else 1
 
     Box(
         modifier = modifier
@@ -288,27 +326,24 @@ fun AxionLargeTopAppBar(
                     }
                 }
 
-                Box(Modifier.layoutId("title")) {
+                Box(
+                    modifier = Modifier
+                        .layoutId("title")
+                        .heightIn(min = with(density) { collapsedLineHeightPx.toDp() }),
+                ) {
                     if (titleContent != null) {
                         titleContent()
                     } else {
-                        CompositionLocalProvider(
-                            LocalDensity provides Density(
-                                density = density.density,
-                                fontScale = 1f,
-                            ),
-                        ) {
-                            Text(
-                                text = title,
-                                modifier = Modifier
-                                    .padding(end = TitlePaddingEnd)
-                                    .semantics { heading() },
-                                color = colors.titleContentColor,
-                                overflow = TextOverflow.Ellipsis,
-                                maxLines = currentMaxLines,
-                                style = interpolatedTextStyle,
-                            )
-                        }
+                        Text(
+                            text = title,
+                            modifier = Modifier
+                                .padding(end = TitlePaddingEnd)
+                                .semantics { heading() },
+                            color = colors.titleContentColor,
+                            overflow = TextOverflow.Ellipsis,
+                            maxLines = currentMaxLines,
+                            style = interpolatedTextStyle,
+                        )
                     }
                 }
 
@@ -319,14 +354,17 @@ fun AxionLargeTopAppBar(
                     )
                 }
             },
-            modifier = Modifier.windowInsetsPadding(safeDrawingWindowInsets).clipToBounds(),
+            modifier = Modifier
+                .windowInsetsPadding(safeDrawingWindowInsets)
+                .heightIn(min = with(density) { pinnedHeightPx.toDp() })
+                .clipToBounds(),
         ) { measurables, constraints ->
             val navigationIconPlaceable = measurables
                 .first { it.layoutId == "navigationIcon" }
-                .measure(constraints.copy(minWidth = 0))
+                .measure(constraints.copy(minWidth = 0, minHeight = 0))
             val actionIconsPlaceable = measurables
                 .first { it.layoutId == "actionIcons" }
-                .measure(constraints.copy(minWidth = 0))
+                .measure(constraints.copy(minWidth = 0, minHeight = 0))
 
             val navigationIconWidth = navigationIconPlaceable.width
             val collapsedTitlePaddingStartPx =
@@ -340,7 +378,8 @@ fun AxionLargeTopAppBar(
                 stop = collapsedTitlePaddingStartPx,
                 fraction = collapsedFraction,
             )
-            val titleHorizontalPaddingPx = interpolatedPaddingStartPx + density.run { TitlePaddingEnd.toPx() }
+            val titleHorizontalPaddingPx =
+                interpolatedPaddingStartPx + density.run { TitlePaddingEnd.toPx() }
             val titleMaxWidth = (constraints.maxWidth -
                 collapsedFraction * actionIconsPlaceable.width -
                 titleHorizontalPaddingPx)
@@ -366,7 +405,8 @@ fun AxionLargeTopAppBar(
                 )
 
                 val titleYCollapsed = (pinnedHeightPx - titlePlaceable.height) / 2f
-                val titleYExpanded = maxHeightPx - titlePlaceable.height - titleBottomPaddingPx
+                val titleYExpanded = (maxHeightPx - titlePlaceable.height - titleBottomPaddingPx)
+                    .coerceAtLeast(pinnedHeightPx)
                 val interpolatedTitleY = lerp(titleYExpanded, titleYCollapsed, collapsedFraction)
 
                 titlePlaceable.placeRelative(
@@ -450,7 +490,7 @@ fun ExpressiveBackButton(
     ) {
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-            contentDescription = "Back",
+            contentDescription = stringResource(R.string.ax_navigate_up),
         )
     }
 }
