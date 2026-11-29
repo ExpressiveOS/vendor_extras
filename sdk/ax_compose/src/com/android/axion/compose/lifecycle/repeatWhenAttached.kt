@@ -117,6 +117,7 @@ class ViewLifecycleOwner(private val view: View) : LifecycleOwner {
         view.setViewTreeViewModelStoreOwner(null)
 
         registry.currentState = Lifecycle.State.DESTROYED
+        viewModelStoreOwner.viewModelStore.clear()
     }
 
     override val lifecycle: Lifecycle

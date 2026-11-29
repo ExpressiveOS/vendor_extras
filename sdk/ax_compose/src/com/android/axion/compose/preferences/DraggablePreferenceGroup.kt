@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,6 +51,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -61,7 +63,6 @@ import androidx.compose.ui.zIndex
 import com.android.axion.compose.R
 import com.android.axion.compose.expressive.rememberExpressiveHaptics
 import com.android.axion.compose.expressive.rememberExpressiveReducedMotion
-import kotlin.math.roundToInt
 
 @Composable
 fun <T> DraggablePreferenceGroup(
@@ -79,11 +80,35 @@ fun <T> DraggablePreferenceGroup(
 ) {
     val density = LocalDensity.current
     val haptics = rememberExpressiveHaptics()
-    val stepPx = remember(density) { with(density) { PreferenceTokens.DraggableStep.toPx() } }
+    val fallbackStepPx = remember(density) { with(density) { PreferenceTokens.DraggableStep.toPx() } }
+    val itemSpacingPx = remember(density) { with(density) { PreferenceTokens.ItemSpacing.toPx() } }
+    val itemHeights = remember { mutableStateMapOf<Any, Int>() }
     var draggedKey by remember { mutableStateOf<Any?>(null) }
     var draggedIndex by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
-    val targetIndex = dragTargetIndex(draggedIndex, dragOffset, items.size, stepPx)
+
+    LaunchedEffect(items) {
+        val activeKeys = items.map(itemKey).toSet()
+        itemHeights.keys.retainAll(activeKeys)
+    }
+
+    fun measuredStepPx(index: Int): Float {
+        if (index !in items.indices) return fallbackStepPx
+        val measured = itemHeights[itemKey(items[index])]
+        return if (measured != null && measured > 0) {
+            measured.toFloat() + itemSpacingPx
+        } else {
+            fallbackStepPx
+        }
+    }
+
+    val measuredSteps = List(items.size) { index -> measuredStepPx(index) }
+    val targetIndex = dragTargetIndex(draggedIndex, dragOffset, measuredSteps)
+    val draggedStepPx = if (draggedIndex in measuredSteps.indices) {
+        measuredSteps[draggedIndex]
+    } else {
+        fallbackStepPx
+    }
     val moveUpLabel = stringResource(R.string.ax_move_up)
     val moveDownLabel = stringResource(R.string.ax_move_down)
 
@@ -101,17 +126,24 @@ fun <T> DraggablePreferenceGroup(
     }
 
     fun updateDragOffset(dragAmount: Float) {
-        if (draggedIndex == -1) {
+        if (draggedIndex !in items.indices) {
             return
         }
-        val minOffset = -draggedIndex * stepPx
-        val maxOffset = (items.size - draggedIndex - 1).coerceAtLeast(0) * stepPx
+        var minOffset = 0f
+        for (i in 0 until draggedIndex) {
+            minOffset -= measuredStepPx(i)
+        }
+        var maxOffset = 0f
+        for (i in (draggedIndex + 1) until items.size) {
+            maxOffset += measuredStepPx(i)
+        }
         dragOffset = (dragOffset + dragAmount).coerceIn(minOffset, maxOffset)
     }
 
     fun commitDrag() {
         val fromIndex = draggedIndex
-        val toIndex = dragTargetIndex(fromIndex, dragOffset, items.size, stepPx)
+        val currentSteps = List(items.size) { index -> measuredStepPx(index) }
+        val toIndex = dragTargetIndex(fromIndex, dragOffset, currentSteps)
         draggedKey = null
         draggedIndex = -1
         dragOffset = 0f
@@ -127,7 +159,7 @@ fun <T> DraggablePreferenceGroup(
             val key = itemKey(value)
             val summary = itemSummary(value)
             val isDragging = draggedKey == key
-            val displacedOffset = displacedOffset(index, draggedIndex, targetIndex, stepPx)
+            val displacedOffset = displacedOffset(index, draggedIndex, targetIndex, draggedStepPx)
             item {
                 key(key) {
                     DraggablePreference(
@@ -152,6 +184,11 @@ fun <T> DraggablePreferenceGroup(
                         displacedOffset = if (isDragging) 0f else displacedOffset,
                         isAnyDragging = draggedKey != null,
                         dragEnabled = items.size > 1,
+                        onHeightMeasured = { heightPx ->
+                            if (heightPx > 0 && itemHeights[key] != heightPx) {
+                                itemHeights[key] = heightPx
+                            }
+                        },
                         onDragStart = { startDrag(key, index) },
                         onDrag = ::updateDragOffset,
                         onDragEnd = ::commitDrag,
@@ -181,6 +218,7 @@ private fun <T> DraggablePreference(
     displacedOffset: Float,
     isAnyDragging: Boolean,
     dragEnabled: Boolean,
+    onHeightMeasured: (Int) -> Unit,
     onDragStart: () -> Unit,
     onDrag: (Float) -> Unit,
     onDragEnd: () -> Unit,
@@ -192,6 +230,7 @@ private fun <T> DraggablePreference(
     val position = LocalPreferencePosition.current
     val shape = preferenceShape(position)
     val reorderDesc = stringResource(R.string.ax_drag_to_reorder, title)
+    val effectiveDeleteDesc = deleteContentDescription ?: stringResource(R.string.ax_remove_app, title)
     val animatedDisplacement by animateFloatAsState(
         targetValue = displacedOffset,
         animationSpec = if (reducedMotion) {
@@ -306,6 +345,7 @@ private fun <T> DraggablePreference(
     Box(
         modifier = Modifier
             .zIndex(if (isDragging) 1f else 0f)
+            .onSizeChanged { size -> onHeightMeasured(size.height) }
             .graphicsLayer {
                 translationY = if (isDragging) dragOffset else animatedDisplacement
                 scaleX = liftScale
@@ -332,9 +372,7 @@ private fun <T> DraggablePreference(
                     Spacer(modifier = Modifier.width(8.dp))
                     IconButton(
                         onClick = { deleteAction(item) },
-                        modifier = deleteContentDescription?.let {
-                            Modifier.semantics { contentDescription = it }
-                        } ?: Modifier,
+                        modifier = Modifier.semantics { contentDescription = effectiveDeleteDesc },
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Delete,
@@ -349,18 +387,43 @@ private fun <T> DraggablePreference(
     }
 }
 
-private fun dragTargetIndex(fromIndex: Int, offset: Float, itemCount: Int, stepPx: Float): Int {
-    if (fromIndex == -1 || itemCount < 2 || stepPx == 0f) {
+private fun dragTargetIndex(fromIndex: Int, offset: Float, itemSteps: List<Float>): Int {
+    if (fromIndex !in itemSteps.indices || itemSteps.size < 2) {
         return fromIndex
     }
-    return (fromIndex + (offset / stepPx).roundToInt()).coerceIn(0, itemCount - 1)
+    var target = fromIndex
+    if (offset > 0f) {
+        var accumulated = 0f
+        for (i in (fromIndex + 1) until itemSteps.size) {
+            val step = itemSteps[i]
+            if (offset >= accumulated + step / 2f) {
+                target = i
+            } else {
+                break
+            }
+            accumulated += step
+        }
+    } else if (offset < 0f) {
+        val absOffset = -offset
+        var accumulated = 0f
+        for (i in (fromIndex - 1) downTo 0) {
+            val step = itemSteps[i]
+            if (absOffset >= accumulated + step / 2f) {
+                target = i
+            } else {
+                break
+            }
+            accumulated += step
+        }
+    }
+    return target.coerceIn(0, itemSteps.lastIndex)
 }
 
-private fun displacedOffset(index: Int, fromIndex: Int, targetIndex: Int, stepPx: Float): Float {
+private fun displacedOffset(index: Int, fromIndex: Int, targetIndex: Int, draggedStepPx: Float): Float {
     return when {
         fromIndex == -1 || targetIndex == fromIndex -> 0f
-        targetIndex > fromIndex && index in (fromIndex + 1)..targetIndex -> -stepPx
-        targetIndex < fromIndex && index in targetIndex until fromIndex -> stepPx
+        targetIndex > fromIndex && index in (fromIndex + 1)..targetIndex -> -draggedStepPx
+        targetIndex < fromIndex && index in targetIndex until fromIndex -> draggedStepPx
         else -> 0f
     }
 }

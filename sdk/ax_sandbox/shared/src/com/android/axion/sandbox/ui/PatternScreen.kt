@@ -1,28 +1,35 @@
 package com.android.axion.sandbox.ui
 
+import android.animation.ValueAnimator
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,13 +41,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -49,15 +56,16 @@ import com.android.axion.sandbox.security.SandboxSecurityManager.BiometricType
 import com.android.axion.sandbox.security.SandboxSecurityManager.BiometricType.FACE
 import com.android.axion.sandbox.security.SandboxSecurityManager.BiometricType.NONE
 import com.android.axion.sandbox.shared.R
-import com.android.axion.sandbox.ui.BouncerPrompt
-import com.android.axion.sandbox.ui.ZoomFadeContainer
 import kotlin.math.PI
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun PatternScreen(
@@ -75,6 +83,7 @@ fun PatternScreen(
     val selectedDots = remember { mutableStateOf<List<Int>>(emptyList()) }
     val currentTouchPosition = remember { mutableStateOf<Offset?>(null) }
     val isError = remember { mutableStateOf(false) }
+    val isVerifying = remember { mutableStateOf(false) }
     val errorMessage = remember { mutableStateOf("") }
     val dotPositions = remember { mutableStateOf<Map<Int, Offset>>(emptyMap()) }
     val haptic = LocalHapticFeedback.current
@@ -82,13 +91,19 @@ fun PatternScreen(
     val errorMismatch = stringResource(R.string.pattern_error_mismatch)
     val errorIncorrect = stringResource(R.string.pattern_error_incorrect)
     val errorTooShort = stringResource(R.string.pattern_error_too_short)
+    val animatorsEnabled = ValueAnimator.areAnimatorsEnabled()
 
     val dotScalingAnimatables = remember { List(9) { Animatable(1f) } }
-    val dotAppearFadeAnimatables = remember { List(9) { Animatable(0f) } }
-    val dotAppearOffsetAnimatables = remember { List(9) { Animatable(0f) } }
+    val dotAppearFadeAnimatables = remember { List(9) { Animatable(if (animatorsEnabled) 0f else 1f) } }
+    val dotAppearOffsetAnimatables = remember { List(9) { Animatable(if (animatorsEnabled) 0f else 1f) } }
 
     LaunchedEffect(Unit) {
-        showPatternEntryAnimation(dotAppearFadeAnimatables, dotAppearOffsetAnimatables)
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            showPatternEntryAnimation(dotAppearFadeAnimatables, dotAppearOffsetAnimatables)
+        } else {
+            dotAppearFadeAnimatables.forEach { it.snapTo(1f) }
+            dotAppearOffsetAnimatables.forEach { it.snapTo(1f) }
+        }
     }
 
     LaunchedEffect(confirmPattern) {
@@ -98,42 +113,66 @@ fun PatternScreen(
 
     LaunchedEffect(isError.value) {
         if (isError.value) {
-            showPatternFailureAnimation(dotScalingAnimatables)
-        }
-    }
-
-    val shakeOffset = animateFloatAsState(
-        targetValue = if (isError.value) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioHighBouncy,
-            stiffness = Spring.StiffnessHigh
-        ),
-        label = "shake",
-        finishedListener = {
-            if (!isError.value) return@animateFloatAsState
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                showPatternFailureAnimation(dotScalingAnimatables)
+            } else {
+                delay(650)
+            }
             isError.value = false
             selectedDots.value = emptyList()
             errorMessage.value = ""
         }
+    }
+
+    val shakeOffset = animateFloatAsState(
+        targetValue = if (isError.value && animatorsEnabled) 1f else 0f,
+        animationSpec = if (animatorsEnabled) {
+            spring(
+                dampingRatio = Spring.DampingRatioHighBouncy,
+                stiffness = Spring.StiffnessHigh
+            )
+        } else {
+            snap()
+        },
+        label = "shake"
     ).value
 
-    val shakeTranslation = if (isError.value) (sin(shakeOffset * 4 * PI.toFloat()) * 16f) else 0f
+    val shakeTranslation = if (isError.value && animatorsEnabled) {
+        sin(shakeOffset * 4 * PI.toFloat()) * 16f
+    } else {
+        0f
+    }
 
     fun submitPattern() {
         val currentSelected = selectedDots.value
-        if (currentSelected.isEmpty()) return
+        if (currentSelected.isEmpty() || isVerifying.value) return
         if (currentSelected.size < 4) {
             errorMessage.value = errorTooShort
             isError.value = true
             return
         }
-        if (onPatternEntered(currentSelected)) {
-            onUnlock()
-            return
+        isVerifying.value = true
+        scope.launch {
+            try {
+                val accepted = withContext(Dispatchers.Default) {
+                    onPatternEntered(currentSelected)
+                }
+                if (accepted) {
+                    onUnlock()
+                    return@launch
+                }
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                errorMessage.value = getPatternErrorMessage(
+                    isSetup,
+                    confirmPattern != null,
+                    errorMismatch,
+                    errorIncorrect
+                )
+                isError.value = true
+            } finally {
+                isVerifying.value = false
+            }
         }
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        errorMessage.value = getPatternErrorMessage(isSetup, confirmPattern != null, errorMismatch, errorIncorrect)
-        isError.value = true
     }
 
     val density = LocalDensity.current
@@ -162,8 +201,10 @@ fun PatternScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
             .statusBarsPadding()
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .navigationBarsPadding()
+            .imePadding()
     ) {
         ZoomFadeContainer(
             isExiting = isExiting,
@@ -171,9 +212,11 @@ fun PatternScreen(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(32.dp)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 24.dp)
             ) {
                 BouncerPrompt(
                     title = titleText,
@@ -182,7 +225,7 @@ fun PatternScreen(
                     modifier = Modifier.graphicsLayer { translationX = shakeTranslation }
                 )
 
-                Spacer(modifier = Modifier.height(48.dp))
+                Spacer(modifier = Modifier.height(36.dp))
 
                 Box(
                     modifier = Modifier
@@ -191,6 +234,7 @@ fun PatternScreen(
                         .pointerInput(Unit) {
                             detectDragGestures(
                                 onDragStart = { offset ->
+                                    if (isVerifying.value) return@detectDragGestures
                                     isError.value = false
                                     errorMessage.value = ""
                                     selectedDots.value = emptyList()
@@ -199,17 +243,32 @@ fun PatternScreen(
                                     val hitDot = findHitDot(offset, dotPositions.value, touchRadius)
                                     if (hitDot != null && !selectedDots.value.contains(hitDot)) {
                                         selectedDots.value = listOf(hitDot)
-                                        animateDotSelection(hitDot, dotScalingAnimatables, scope)
+                                        if (ValueAnimator.areAnimatorsEnabled()) {
+                                            animateDotSelection(hitDot, dotScalingAnimatables, scope)
+                                        }
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
                                 },
                                 onDrag = { change, _ ->
+                                    if (isVerifying.value) return@detectDragGestures
                                     currentTouchPosition.value = change.position
 
                                     val hitDot = findHitDot(change.position, dotPositions.value, touchRadius)
                                     if (hitDot != null && !selectedDots.value.contains(hitDot)) {
-                                        selectedDots.value = selectedDots.value + hitDot
-                                        animateDotSelection(hitDot, dotScalingAnimatables, scope)
+                                        val prev = selectedDots.value.lastOrNull()
+                                        val mid = if (prev != null) findMidpointDot(prev, hitDot) else null
+                                        val toAdd = buildList {
+                                            if (mid != null && !selectedDots.value.contains(mid)) {
+                                                add(mid)
+                                            }
+                                            add(hitDot)
+                                        }
+                                        selectedDots.value = selectedDots.value + toAdd
+                                        if (ValueAnimator.areAnimatorsEnabled()) {
+                                            toAdd.forEach { dot ->
+                                                animateDotSelection(dot, dotScalingAnimatables, scope)
+                                            }
+                                        }
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
                                 },
@@ -319,6 +378,22 @@ fun PatternScreen(
                 }
             }
         }
+    }
+}
+
+private fun findMidpointDot(from: Int, to: Int): Int? {
+    val fromRow = from / 3
+    val fromCol = from % 3
+    val toRow = to / 3
+    val toCol = to % 3
+    val rowDiff = toRow - fromRow
+    val colDiff = toCol - fromCol
+    return if (rowDiff % 2 == 0 && colDiff % 2 == 0) {
+        val midRow = (fromRow + toRow) / 2
+        val midCol = (fromCol + toCol) / 2
+        midRow * 3 + midCol
+    } else {
+        null
     }
 }
 

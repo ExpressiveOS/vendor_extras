@@ -77,13 +77,14 @@ fun CategoryCard(
         label = "CategoryCardScale",
     )
 
+    val fallbackContainerColor = MaterialTheme.colorScheme.primaryContainer
     val resolvedContentColor = if (contentColor != Color.Unspecified) {
         contentColor
     } else {
         val avgLuminance = if (gradientColors.isNotEmpty()) {
             gradientColors.map { it.luminance() }.average().toFloat()
         } else {
-            0f
+            fallbackContainerColor.luminance()
         }
         if (avgLuminance > 0.45f) {
             val candidate = MaterialTheme.colorScheme.onPrimaryContainer
@@ -93,12 +94,18 @@ fun CategoryCard(
         }
     }
 
+    val backgroundModifier = when {
+        gradientColors.size >= 2 -> Modifier.background(Brush.linearGradient(colors = gradientColors))
+        gradientColors.size == 1 -> Modifier.background(gradientColors[0])
+        else -> Modifier.background(fallbackContainerColor)
+    }
+
     Box(
         modifier = modifier
             .heightIn(min = height)
             .scale(scale)
             .clip(ExpressiveShapes.large)
-            .background(Brush.linearGradient(colors = gradientColors))
+            .then(backgroundModifier)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(color = resolvedContentColor),

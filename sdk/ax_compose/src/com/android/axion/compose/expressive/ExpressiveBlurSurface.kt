@@ -247,9 +247,6 @@ internal fun View.hasRealWindowBlurBacking(applyDialogWindowBlur: Boolean): Bool
     }
     val rootParams = rootView?.layoutParams as? WindowManager.LayoutParams
     if (rootParams != null) {
-        if (rootParams.type >= WindowManager.LayoutParams.FIRST_SYSTEM_WINDOW) {
-            return true
-        }
         if ((rootParams.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0 ||
             rootParams.blurBehindRadius > 0
         ) {

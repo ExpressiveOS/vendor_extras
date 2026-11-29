@@ -16,6 +16,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
+import android.content.pm.PackageManagerInternal;
 import android.content.pm.ResolveInfo;
 import android.os.Binder;
 import android.os.Process;
@@ -27,6 +28,7 @@ import android.text.TextUtils;
 
 import com.android.internal.app.IAppLockStateListener;
 import com.android.internal.app.IAppSessionListener;
+import com.android.server.LocalServices;
 import com.android.server.wm.ActivityRecord;
 import com.android.server.wm.sandbox.applock.AppLockRepository;
 
@@ -57,6 +59,8 @@ public class AppLockService {
     public static final Set<String> BLACKLISTED_PACKAGES = Set.of(
             "com.android.systemui",
             "com.android.launcher3",
+            "dev.launcher.expressive.l3",
+            "com.google.android.apps.nexuslauncher",
             "android",
             "com.android.settings",
             SANDBOX_PACKAGE,
@@ -144,11 +148,15 @@ public class AppLockService {
     }
 
     public boolean isAppLocked(String packageName, int uid, ComponentName component) {
+        return isAppLockedForUser(packageName, UserHandle.getUserId(uid), component);
+    }
+
+    private boolean isAppLockedForUser(String packageName, int userId, ComponentName component) {
         if (TextUtils.isEmpty(packageName)) return false;
         if (BLACKLISTED_PACKAGES.contains(packageName)) return false;
-        int userId = UserHandle.getUserId(uid);
         if (!mRepository.isAppLocked(packageName, userId)) return false;
         if (component != null && isAuthActivity(component)) return false;
+        if (!mKeyguardDone) return true;
         return !isSessionUnlocked(packageName, userId);
     }
 
@@ -251,9 +259,11 @@ public class AppLockService {
 
     public void promptUnlock(String packageName, int userId) {
         if (TextUtils.isEmpty(packageName)) return;
+        ensureResolveInfo(userId);
+        int lockedUid = resolvePackageUid(packageName, userId);
         Intent intent = new Intent(getConfirmIntent());
         intent.putExtra(EXTRA_LOCKED_PACKAGE, packageName);
-        intent.putExtra(EXTRA_LOCKED_UID, userId);
+        intent.putExtra(EXTRA_LOCKED_UID, lockedUid);
         intent.putExtra(EXTRA_USER_ID, userId);
         intent.putExtra("app_label", resolveAppLabel(packageName, userId));
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
@@ -471,18 +481,28 @@ public class AppLockService {
 
     public void onWindowingModeChanged(Task task, int prevMode) {
         if (task == null || !hasLockedPackages()) return;
-        if (mRepository.getLockBehavior() != LOCK_BEHAVIOR_ON_LEAVE) return;
 
         int currMode = task.getWindowingMode();
-        if (!WindowConfiguration.isFloating(prevMode) && WindowConfiguration.isFloating(currMode) && task.isVisible()) {
+        boolean enteredFloatingOrMultiWindow =
+                (!WindowConfiguration.isFloating(prevMode) && WindowConfiguration.isFloating(currMode))
+                        || (!WindowConfiguration.inMultiWindowMode(prevMode)
+                                && WindowConfiguration.inMultiWindowMode(currMode));
+        if (enteredFloatingOrMultiWindow && task.isVisible()) {
             ActivityRecord r = task.topRunningActivityLocked();
             if (isAppLocked(r)) {
-                markSessionUnlocked(r.packageName, r.mUserId);
+                hideBlockedTarget(r);
+                mAtms.mH.post(() -> {
+                    synchronized (mAtms.mGlobalLock) {
+                        if (task.isVisible()) {
+                            lockTopApp(task, "onWindowingModeChanged");
+                        }
+                    }
+                });
+                return;
             }
-            return;
         }
-        if (!mUnlockedApps.isEmpty()) {
-            lockVisibleMultiWindowApps(task.getDisplayContent());
+        if (mRepository.getLockBehavior() == LOCK_BEHAVIOR_ON_LEAVE && !mUnlockedApps.isEmpty()) {
+            lockVisibleMultiWindowApps(task.getDisplayContent(), task);
         }
     }
 
@@ -496,7 +516,7 @@ public class AppLockService {
         if (!mRepository.isCheckRecentTasks() || rti == null || rti.baseActivity == null || !hasLockedPackages()) {
             return false;
         }
-        return isAppLocked(rti.baseActivity.getPackageName(), topUserId, rti.baseActivity);
+        return isAppLockedForUser(rti.baseActivity.getPackageName(), topUserId, rti.baseActivity);
     }
 
     public void getRecentTasksCheck(int callingUid, int userId) {
@@ -534,7 +554,7 @@ public class AppLockService {
         }
 
         if (WindowConfiguration.isFloating(r.getWindowingMode())) {
-            lockVisibleFullscreenApps(mAtms.mWindowManager.getDefaultDisplayContentLocked());
+            lockVisibleFullscreenApps(mAtms.mWindowManager.getDefaultDisplayContentLocked(), r.getTask());
         }
     }
 
@@ -556,7 +576,7 @@ public class AppLockService {
     public void removeTask(Task task, String reason) {
         if (task == null || !hasLockedPackages()) return;
         String pkg = task.getBasePackageName();
-        if (pkg != null && isAppLocked(pkg, task.mUserId)) {
+        if (pkg != null && hasAppLock(pkg, task.mUserId)) {
             markSessionLocked(pkg, task.mUserId);
         }
     }
@@ -840,35 +860,42 @@ public class AppLockService {
         r.abortAndClearOptionsAnimation();
     }
 
-    private void lockVisibleMultiWindowApps(DisplayContent dc) {
+    private void lockVisibleMultiWindowApps(DisplayContent dc, Task excludeTask) {
         if (dc == null) {
             dc = mAtms.mWindowManager.getDefaultDisplayContentLocked();
         }
         if (dc == null) return;
-        dc.getDefaultTaskDisplayArea().forAllTasks(task -> {
-            if (task.isLeafTask()
+        TaskDisplayArea tda = dc.getDefaultTaskDisplayArea();
+        if (tda == null) return;
+        tda.forAllTasks(task -> {
+            if (task != excludeTask
+                    && task.isLeafTask()
                     && (WindowConfiguration.inMultiWindowMode(task.getWindowingMode())
                             || WindowConfiguration.isFloating(task.getWindowingMode()))
                     && task.isVisible()) {
                 ActivityRecord r = task.topRunningActivityLocked();
-                if (isAppLocked(r)) {
-                    markSessionUnlocked(r.packageName, r.mUserId);
+                if (r != null && hasAppLock(r.packageName, r.mUserId)) {
+                    markSessionLocked(r.packageName, r.mUserId);
                 }
             }
         });
     }
 
-    private void lockVisibleFullscreenApps(DisplayContent dc) {
+    private void lockVisibleFullscreenApps(DisplayContent dc, Task excludeTask) {
         if (dc == null) {
             dc = mAtms.mWindowManager.getDefaultDisplayContentLocked();
         }
         if (dc == null) return;
-        dc.getDefaultTaskDisplayArea().forAllTasks(task -> {
-            if (task.isLeafTask() && task.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_FULLSCREEN
+        TaskDisplayArea tda = dc.getDefaultTaskDisplayArea();
+        if (tda == null) return;
+        tda.forAllTasks(task -> {
+            if (task != excludeTask
+                    && task.isLeafTask()
+                    && task.getWindowingMode() == WindowConfiguration.WINDOWING_MODE_FULLSCREEN
                     && task.isVisible()) {
                 ActivityRecord r = task.topRunningActivityLocked();
-                if (isAppLocked(r)) {
-                    markSessionUnlocked(r.packageName, r.mUserId);
+                if (r != null && hasAppLock(r.packageName, r.mUserId)) {
+                    markSessionLocked(r.packageName, r.mUserId);
                 }
             }
         });
@@ -932,12 +959,18 @@ public class AppLockService {
         }
     }
 
-    private int getPackageUid(String packageName) {
+    private int resolvePackageUid(String packageName, int userId) {
         try {
-            return mContext.getPackageManager().getApplicationInfo(packageName, 0).uid;
-        } catch (PackageManager.NameNotFoundException e) {
-            return -1;
+            PackageManagerInternal pmi = LocalServices.getService(PackageManagerInternal.class);
+            if (pmi != null) {
+                int uid = pmi.getPackageUid(packageName, 0L, userId);
+                if (uid >= 0) {
+                    return uid;
+                }
+            }
+        } catch (Exception ignored) {
         }
+        return UserHandle.getUid(userId, 0);
     }
 
     private static String sessionKey(int userId, String packageName) {

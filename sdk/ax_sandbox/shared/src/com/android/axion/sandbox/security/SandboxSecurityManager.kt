@@ -5,15 +5,18 @@ import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Base64
+import com.android.axion.sandbox.shared.R
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Locale
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 enum class SecurityType {
     NONE,
@@ -35,7 +38,7 @@ enum class PrivateSectionBehavior {
 }
 
 class SandboxSecurityManager(private val context: Context) {
-    
+
     fun getSecurityType(): SecurityType {
         val type = Settings.Secure.getString(context.contentResolver, KEY_SECURITY_TYPE)
             ?: return SecurityType.NONE
@@ -45,12 +48,12 @@ class SandboxSecurityManager(private val context: Context) {
             SecurityType.NONE
         }
     }
-    
+
     fun isSetup(): Boolean {
-        return getSecurityType() != SecurityType.NONE && 
+        return getSecurityType() != SecurityType.NONE &&
                Settings.Secure.getString(context.contentResolver, KEY_CREDENTIAL_HASH) != null
     }
-    
+
     fun setPin(pin: String): Boolean {
         if (pin.length < MIN_PIN_LENGTH || pin.length > MAX_PIN_LENGTH) {
             return false
@@ -58,42 +61,139 @@ class SandboxSecurityManager(private val context: Context) {
         if (!pin.all { it.isDigit() }) {
             return false
         }
-        
+
         val hash = hashCredential(pin)
-        return Settings.Secure.putString(context.contentResolver, KEY_SECURITY_TYPE, SecurityType.PIN.name) &&
-               Settings.Secure.putString(context.contentResolver, KEY_CREDENTIAL_HASH, hash)
+        val ok = Settings.Secure.putString(context.contentResolver, KEY_SECURITY_TYPE, SecurityType.PIN.name) &&
+                 Settings.Secure.putString(context.contentResolver, KEY_CREDENTIAL_HASH, hash)
+        if (ok) {
+            resetFailedAttempts()
+        }
+        return ok
     }
-    
+
+    suspend fun setPinAsync(pin: String): Boolean = withContext(Dispatchers.Default) {
+        setPin(pin)
+    }
+
     fun setPassword(password: String): Boolean {
         if (password.length < MIN_PASSWORD_LENGTH) {
             return false
         }
-        
+
         val hash = hashCredential(password)
-        return Settings.Secure.putString(context.contentResolver, KEY_SECURITY_TYPE, SecurityType.PASSWORD.name) &&
-               Settings.Secure.putString(context.contentResolver, KEY_CREDENTIAL_HASH, hash)
+        val ok = Settings.Secure.putString(context.contentResolver, KEY_SECURITY_TYPE, SecurityType.PASSWORD.name) &&
+                 Settings.Secure.putString(context.contentResolver, KEY_CREDENTIAL_HASH, hash)
+        if (ok) {
+            resetFailedAttempts()
+        }
+        return ok
     }
-    
+
+    suspend fun setPasswordAsync(password: String): Boolean = withContext(Dispatchers.Default) {
+        setPassword(password)
+    }
+
     fun setPattern(pattern: List<Int>): Boolean {
         if (pattern.size < MIN_PATTERN_LENGTH) {
             return false
         }
-        
+
         val patternString = pattern.joinToString(",")
         val hash = hashCredential(patternString)
-        return Settings.Secure.putString(context.contentResolver, KEY_SECURITY_TYPE, SecurityType.PATTERN.name) &&
-               Settings.Secure.putString(context.contentResolver, KEY_CREDENTIAL_HASH, hash)
+        val ok = Settings.Secure.putString(context.contentResolver, KEY_SECURITY_TYPE, SecurityType.PATTERN.name) &&
+                 Settings.Secure.putString(context.contentResolver, KEY_CREDENTIAL_HASH, hash)
+        if (ok) {
+            resetFailedAttempts()
+        }
+        return ok
     }
-    
+
+    suspend fun setPatternAsync(pattern: List<Int>): Boolean = withContext(Dispatchers.Default) {
+        setPattern(pattern)
+    }
+
     fun verifyCredential(credential: String): Boolean {
-        return verifyStoredCredential(credential, KEY_CREDENTIAL_HASH)
+        if (isLockedOut()) {
+            return false
+        }
+        val matched = verifyStoredCredential(credential, KEY_CREDENTIAL_HASH)
+        if (matched) {
+            resetFailedAttempts()
+        } else {
+            recordFailedAttempt()
+        }
+        return matched
     }
-    
+
+    suspend fun verifyCredentialAsync(credential: String): Boolean = withContext(Dispatchers.Default) {
+        verifyCredential(credential)
+    }
+
     fun verifyPattern(pattern: List<Int>): Boolean {
         val patternString = pattern.joinToString(",")
         return verifyCredential(patternString)
     }
-    
+
+    suspend fun verifyPatternAsync(pattern: List<Int>): Boolean = withContext(Dispatchers.Default) {
+        verifyPattern(pattern)
+    }
+
+    fun getFailedAttempts(): Int {
+        return Settings.Secure.getInt(context.contentResolver, KEY_FAILED_ATTEMPTS, 0).coerceAtLeast(0)
+    }
+
+    fun getLockoutRemainingMs(): Long {
+        val lockoutUntil = Settings.Secure.getLong(context.contentResolver, KEY_LOCKOUT_UNTIL_ELAPSED, 0L)
+        if (lockoutUntil <= 0L) {
+            return 0L
+        }
+        val storedBootCount = Settings.Secure.getInt(context.contentResolver, KEY_LOCKOUT_BOOT_COUNT, -1)
+        val currentBootCount = getCurrentBootCount()
+        if (storedBootCount != currentBootCount) {
+            Settings.Secure.putLong(context.contentResolver, KEY_LOCKOUT_UNTIL_ELAPSED, 0L)
+            Settings.Secure.putInt(context.contentResolver, KEY_LOCKOUT_BOOT_COUNT, -1)
+            return 0L
+        }
+        val remaining = lockoutUntil - SystemClock.elapsedRealtime()
+        if (remaining <= 0L) {
+            return 0L
+        }
+        return remaining.coerceAtMost(MAX_LOCKOUT_MS)
+    }
+
+    fun isLockedOut(): Boolean {
+        return getLockoutRemainingMs() > 0L
+    }
+
+    fun resetFailedAttempts() {
+        Settings.Secure.putInt(context.contentResolver, KEY_FAILED_ATTEMPTS, 0)
+        Settings.Secure.putLong(context.contentResolver, KEY_LOCKOUT_UNTIL_ELAPSED, 0L)
+        Settings.Secure.putInt(context.contentResolver, KEY_LOCKOUT_BOOT_COUNT, -1)
+    }
+
+    private fun recordFailedAttempt() {
+        val attempts = getFailedAttempts() + 1
+        Settings.Secure.putInt(context.contentResolver, KEY_FAILED_ATTEMPTS, attempts)
+        val durationMs = lockoutDurationMsForAttempts(attempts)
+        if (durationMs > 0L) {
+            val lockoutUntil = SystemClock.elapsedRealtime() + durationMs
+            Settings.Secure.putLong(context.contentResolver, KEY_LOCKOUT_UNTIL_ELAPSED, lockoutUntil)
+            Settings.Secure.putInt(context.contentResolver, KEY_LOCKOUT_BOOT_COUNT, getCurrentBootCount())
+        }
+    }
+
+    private fun lockoutDurationMsForAttempts(attempts: Int): Long = when {
+        attempts < LOCKOUT_THRESHOLD -> 0L
+        attempts == LOCKOUT_THRESHOLD -> 30_000L
+        attempts == LOCKOUT_THRESHOLD + 1 -> 60_000L
+        attempts == LOCKOUT_THRESHOLD + 2 -> 120_000L
+        else -> MAX_LOCKOUT_MS
+    }
+
+    private fun getCurrentBootCount(): Int {
+        return Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
+    }
+
     enum class BiometricType {
         NONE,
         FINGERPRINT,
@@ -104,7 +204,7 @@ class SandboxSecurityManager(private val context: Context) {
         val biometricManager = context.getSystemService(BiometricManager::class.java)
         return biometricManager?.canAuthenticate(BIOMETRIC_STRONG or BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
     }
-    
+
     fun getBiometricType(): BiometricType {
         val pm = context.packageManager
         if (pm.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)) {
@@ -115,11 +215,11 @@ class SandboxSecurityManager(private val context: Context) {
         }
         return BiometricType.NONE
     }
-    
+
     fun isBiometricEnabled(): Boolean {
         return Settings.Secure.getInt(context.contentResolver, KEY_BIOMETRIC_ENABLED, 0) == 1
     }
-    
+
     fun setBiometricEnabled(enabled: Boolean) {
         Settings.Secure.putInt(context.contentResolver, KEY_BIOMETRIC_ENABLED, if (enabled) 1 else 0)
         if (!enabled) {
@@ -134,7 +234,7 @@ class SandboxSecurityManager(private val context: Context) {
     fun setPreferBiometric(preferred: Boolean) {
         Settings.Secure.putInt(context.contentResolver, KEY_PREFER_BIOMETRIC, if (preferred) 1 else 0)
     }
-    
+
     fun getPrivateSectionBehavior(): PrivateSectionBehavior {
         val behavior = Settings.Secure.getString(context.contentResolver, KEY_PRIVATE_SECTION_BEHAVIOR)
             ?: return PrivateSectionBehavior.ON_LEAVE
@@ -148,11 +248,11 @@ class SandboxSecurityManager(private val context: Context) {
     fun setPrivateSectionBehavior(behavior: PrivateSectionBehavior) {
         Settings.Secure.putString(context.contentResolver, KEY_PRIVATE_SECTION_BEHAVIOR, behavior.name)
     }
-    
+
     fun getPrivateSectionTimeout(): Int {
         return Settings.Secure.getInt(context.contentResolver, KEY_PRIVATE_SECTION_TIMEOUT, DEFAULT_TIMEOUT_SECONDS)
     }
-    
+
     fun setPrivateSectionTimeout(seconds: Int) {
         Settings.Secure.putInt(context.contentResolver, KEY_PRIVATE_SECTION_TIMEOUT, seconds)
     }
@@ -168,25 +268,25 @@ class SandboxSecurityManager(private val context: Context) {
     fun getLockedAppTimeout(): Int {
         return Settings.Secure.getInt(context.contentResolver, KEY_LOCKED_APP_TIMEOUT, DEFAULT_TIMEOUT_SECONDS)
     }
-    
+
     fun setLockedAppTimeout(seconds: Int) {
         Settings.Secure.putInt(context.contentResolver, KEY_LOCKED_APP_TIMEOUT, seconds)
     }
-    
+
     fun getLastUnlockTime(): Long {
         return Settings.Secure.getLong(context.contentResolver, KEY_LAST_UNLOCK_TIME, 0L)
     }
-    
+
     fun setLastUnlockTime(time: Long = System.currentTimeMillis()) {
         Settings.Secure.putLong(context.contentResolver, KEY_LAST_UNLOCK_TIME, time)
     }
-    
+
     fun isTimeoutExpired(): Boolean {
         if (getPrivateSectionBehavior() != PrivateSectionBehavior.TIMEOUT) return false
         val elapsed = System.currentTimeMillis() - getLastUnlockTime()
         return elapsed > getPrivateSectionTimeout() * 1000L
     }
-    
+
     private fun hashCredential(credential: String): String {
         val salt = ByteArray(CREDENTIAL_SALT_BYTES).also { SecureRandom().nextBytes(it) }
         val hash = deriveCredential(credential, salt, PBKDF2_ITERATIONS)
@@ -244,15 +344,14 @@ class SandboxSecurityManager(private val context: Context) {
         return iterations != PBKDF2_ITERATIONS
     }
 
-    private fun deriveCredential(credential: String, salt: ByteArray, iterations: Int): ByteArray =
-        runBlocking(Dispatchers.Default) {
-            val spec = PBEKeySpec(credential.toCharArray(), salt, iterations, CREDENTIAL_HASH_BYTES * 8)
-            try {
-                SecretKeyFactory.getInstance(PBKDF2_ALGORITHM).generateSecret(spec).encoded
-            } finally {
-                spec.clearPassword()
-            }
+    private fun deriveCredential(credential: String, salt: ByteArray, iterations: Int): ByteArray {
+        val spec = PBEKeySpec(credential.toCharArray(), salt, iterations, CREDENTIAL_HASH_BYTES * 8)
+        return try {
+            SecretKeyFactory.getInstance(PBKDF2_ALGORITHM).generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
         }
+    }
 
     private fun isLegacyHash(hash: String): Boolean =
         hash.length == LEGACY_HASH_LENGTH && hash.all { it.isDigit() || it in 'a'..'f' }
@@ -260,9 +359,9 @@ class SandboxSecurityManager(private val context: Context) {
     private fun legacyHash(credential: String): String {
         val bytes = MessageDigest.getInstance("SHA-256")
             .digest(credential.toByteArray(UTF_8))
-        return bytes.joinToString("") { "%02x".format(it) }
+        return bytes.joinToString("") { "%02x".format(Locale.US, it) }
     }
-    
+
     fun getLockedAppBehavior(): LockedAppBehavior {
         return try {
             val ordinal = Settings.Secure.getInt(
@@ -275,7 +374,7 @@ class SandboxSecurityManager(private val context: Context) {
             LockedAppBehavior.ON_LEAVE
         }
     }
-    
+
     fun setLockedAppBehavior(behavior: LockedAppBehavior) {
         Settings.Secure.putInt(
             context.contentResolver,
@@ -283,34 +382,47 @@ class SandboxSecurityManager(private val context: Context) {
             behavior.ordinal
         )
     }
-    
+
     fun setSecurityQuestion(question: String, answer: String) {
-        val answerHash = hashCredential(answer.lowercase().trim())
+        val answerHash = hashCredential(answer.lowercase(Locale.ROOT).trim())
         Settings.Secure.putString(context.contentResolver, KEY_SECURITY_QUESTION, question)
         Settings.Secure.putString(context.contentResolver, KEY_SECURITY_ANSWER, answerHash)
     }
-    
+
+    suspend fun setSecurityQuestionAsync(question: String, answer: String) =
+        withContext(Dispatchers.Default) {
+            setSecurityQuestion(question, answer)
+        }
+
     fun getSecurityQuestion(): String? {
         return Settings.Secure.getString(context.contentResolver, KEY_SECURITY_QUESTION)
     }
-    
+
     fun hasSecurityQuestion(): Boolean {
-        return getSecurityQuestion() != null && 
+        return getSecurityQuestion() != null &&
                Settings.Secure.getString(context.contentResolver, KEY_SECURITY_ANSWER) != null
     }
-    
+
     fun verifySecurityAnswer(answer: String): Boolean {
-        return verifyStoredCredential(answer.lowercase().trim(), KEY_SECURITY_ANSWER)
+        return verifyStoredCredential(answer.lowercase(Locale.ROOT).trim(), KEY_SECURITY_ANSWER)
     }
-    
+
+    suspend fun verifySecurityAnswerAsync(answer: String): Boolean =
+        withContext(Dispatchers.Default) {
+            verifySecurityAnswer(answer)
+        }
+
     fun clearCredentials() {
         Settings.Secure.putString(context.contentResolver, KEY_SECURITY_TYPE, SecurityType.NONE.name)
         Settings.Secure.putString(context.contentResolver, KEY_CREDENTIAL_HASH, null)
         Settings.Secure.putString(context.contentResolver, KEY_SECURITY_QUESTION, null)
         Settings.Secure.putString(context.contentResolver, KEY_SECURITY_ANSWER, null)
         Settings.Secure.putInt(context.contentResolver, KEY_BIOMETRIC_ENABLED, 0)
+        Settings.Secure.putInt(context.contentResolver, KEY_PREFER_BIOMETRIC, 0)
+        Settings.Secure.putLong(context.contentResolver, KEY_LAST_UNLOCK_TIME, 0L)
+        resetFailedAttempts()
     }
-    
+
     companion object {
         private const val KEY_SECURITY_TYPE = "sandbox_security_type"
         private const val KEY_CREDENTIAL_HASH = "sandbox_credential_hash"
@@ -322,6 +434,9 @@ class SandboxSecurityManager(private val context: Context) {
         private const val KEY_PREFER_BIOMETRIC = "sandbox_prefer_biometric"
         private const val KEY_SECURITY_QUESTION = "sandbox_security_question"
         private const val KEY_SECURITY_ANSWER = "sandbox_security_answer"
+        private const val KEY_FAILED_ATTEMPTS = "sandbox_failed_attempts"
+        private const val KEY_LOCKOUT_UNTIL_ELAPSED = "sandbox_lockout_until_elapsed"
+        private const val KEY_LOCKOUT_BOOT_COUNT = "sandbox_lockout_boot_count"
         private const val PBKDF2_ALGORITHM = "PBKDF2WithHmacSHA256"
         private const val PBKDF2_PREFIX = "pbkdf2_sha256"
         private const val CREDENTIAL_HASH_SEPARATOR = ":"
@@ -333,14 +448,16 @@ class SandboxSecurityManager(private val context: Context) {
         private const val ENCODED_SALT_LENGTH = 24
         private const val ENCODED_HASH_LENGTH = 44
         private const val LEGACY_HASH_LENGTH = 64
+        private const val LOCKOUT_THRESHOLD = 5
+        private const val MAX_LOCKOUT_MS = 300_000L
         const val SETTING_LOCKED_APP_BEHAVIOR = "sandbox_locked_app_behavior"
-        
+
         const val MIN_PIN_LENGTH = 4
         const val MAX_PIN_LENGTH = 4
         const val MIN_PASSWORD_LENGTH = 4
         const val MIN_PATTERN_LENGTH = 4
         const val DEFAULT_TIMEOUT_SECONDS = 30
-        
+
         val SECURITY_QUESTIONS = listOf(
             "What is your pet's name?",
             "What city were you born in?",
@@ -348,5 +465,22 @@ class SandboxSecurityManager(private val context: Context) {
             "What is your mother's maiden name?",
             "What was your first car?"
         )
+
+        val SECURITY_QUESTION_RES_IDS = listOf(
+            R.string.security_question_pet,
+            R.string.security_question_city,
+            R.string.security_question_movie,
+            R.string.security_question_mother_maiden,
+            R.string.security_question_first_car
+        )
+
+        fun getLocalizedSecurityQuestion(context: Context, canonicalQuestion: String): String {
+            val index = SECURITY_QUESTIONS.indexOf(canonicalQuestion)
+            return if (index in SECURITY_QUESTION_RES_IDS.indices) {
+                context.getString(SECURITY_QUESTION_RES_IDS[index])
+            } else {
+                canonicalQuestion
+            }
+        }
     }
 }

@@ -26,12 +26,14 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Outcome-gated Material 3 Expressive tactile feedback helper backed strictly by
@@ -110,32 +112,105 @@ fun isExpressiveReducedMotionEnabled(context: Context): Boolean {
 }
 
 /**
- * Reactive reduced-motion state observing [Settings.Global.ANIMATOR_DURATION_SCALE] so live
- * accessibility / developer-option changes immediately disable spring overshoot and wave motion.
+ * Process-scoped reference-counted observer for [Settings.Global.ANIMATOR_DURATION_SCALE], shared
+ * across all composables so screens with many expressive controls allocate a single
+ * [ContentObserver] and [Handler] instead of one per widget.
+ */
+private object ExpressiveReducedMotionEnvironment {
+    private val lock = Any()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var activeSubscribers = 0
+    private var initialized = false
+    private var registeredContext: Context? = null
+    private var settingsObserver: ContentObserver? = null
+
+    private val _reducedMotion = MutableStateFlow(!ValueAnimator.areAnimatorsEnabled())
+    val reducedMotion: StateFlow<Boolean> = _reducedMotion.asStateFlow()
+
+    fun currentOrSeed(appContext: Context): Boolean {
+        synchronized(lock) {
+            if (!initialized) {
+                _reducedMotion.value = isExpressiveReducedMotionEnabled(appContext)
+                initialized = true
+            }
+            return _reducedMotion.value
+        }
+    }
+
+    fun acquire(appContext: Context) {
+        synchronized(lock) {
+            activeSubscribers++
+            if (activeSubscribers == 1) {
+                registerLocked(appContext)
+            }
+        }
+    }
+
+    fun release() {
+        synchronized(lock) {
+            if (activeSubscribers <= 0) return
+            activeSubscribers--
+            if (activeSubscribers == 0) {
+                unregisterLocked()
+            }
+        }
+    }
+
+    private fun registerLocked(appContext: Context) {
+        registeredContext = appContext
+        val resolver = appContext.contentResolver
+        val uri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        val observer = object : ContentObserver(mainHandler) {
+            override fun onChange(selfChange: Boolean) {
+                _reducedMotion.value = isExpressiveReducedMotionEnabled(appContext)
+            }
+        }
+        _reducedMotion.value = isExpressiveReducedMotionEnabled(appContext)
+        initialized = true
+        if (uri != null) {
+            try {
+                resolver.registerContentObserver(uri, false, observer)
+                settingsObserver = observer
+            } catch (_: RuntimeException) {
+                settingsObserver = null
+            }
+        }
+    }
+
+    private fun unregisterLocked() {
+        val appContext = registeredContext ?: return
+        settingsObserver?.let { observer ->
+            try {
+                appContext.contentResolver.unregisterContentObserver(observer)
+            } catch (_: RuntimeException) {
+            }
+        }
+        settingsObserver = null
+        registeredContext = null
+        initialized = false
+    }
+}
+
+/**
+ * Reactive reduced-motion state observing [Settings.Global.ANIMATOR_DURATION_SCALE] via a shared
+ * process-level observer so live accessibility / developer-option changes immediately disable
+ * spring overshoot and wave motion without per-widget observer overhead.
  */
 @Composable
 fun rememberExpressiveReducedMotion(): Boolean {
     val context = LocalContext.current
-    var reducedMotion by remember(context) {
-        mutableStateOf(isExpressiveReducedMotionEnabled(context))
+    val appContext = remember(context) { context.applicationContext ?: context }
+    remember(appContext) {
+        ExpressiveReducedMotionEnvironment.currentOrSeed(appContext)
     }
 
-    DisposableEffect(context) {
-        val resolver = context.contentResolver
-        val uri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) {
-                reducedMotion = isExpressiveReducedMotionEnabled(context)
-            }
-        }
-        reducedMotion = isExpressiveReducedMotionEnabled(context)
-        if (uri != null) {
-            resolver.registerContentObserver(uri, false, observer)
-        }
+    DisposableEffect(appContext) {
+        ExpressiveReducedMotionEnvironment.acquire(appContext)
         onDispose {
-            resolver.unregisterContentObserver(observer)
+            ExpressiveReducedMotionEnvironment.release()
         }
     }
 
-    return reducedMotion
+    val observed by ExpressiveReducedMotionEnvironment.reducedMotion.collectAsState()
+    return observed
 }

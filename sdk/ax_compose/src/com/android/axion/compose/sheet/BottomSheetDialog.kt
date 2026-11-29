@@ -142,11 +142,15 @@ fun BottomSheetDialog(
 
     val animatedDismiss: () -> Unit = remember(draggableState, reducedMotion, dismissSpec) {
         {
-            scope.launch {
-                if (reducedMotion) {
-                    draggableState.snapTo(SheetAnchor.DISMISSED)
-                } else {
-                    draggableState.animateTo(SheetAnchor.DISMISSED, dismissSpec)
+            if (!anchorsInitialized) {
+                currentOnDismiss()
+            } else {
+                scope.launch {
+                    if (reducedMotion) {
+                        draggableState.snapTo(SheetAnchor.DISMISSED)
+                    } else {
+                        draggableState.animateTo(SheetAnchor.DISMISSED, dismissSpec)
+                    }
                 }
             }
         }
@@ -413,5 +417,6 @@ private class SheetNestedScrollConnection(
         }
     }
 
-    private fun isSheetMoving() = draggableState.requireOffset() != 0f
+    private fun isSheetMoving() =
+        runCatching { draggableState.requireOffset() != 0f }.getOrDefault(false)
 }

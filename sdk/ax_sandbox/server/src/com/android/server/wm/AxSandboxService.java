@@ -71,7 +71,11 @@ public final class AxSandboxService extends SystemService {
                 mAppHideService.setPackageHidden(packageName, false, 999);
                 mIsolationService.removeSandboxedPackage(packageName, 999);
             }
-            mAppHideService.clearNotificationsForPackage(packageName);
+            if (removedForAll) {
+                mAppHideService.clearNotificationsForPackage(packageName);
+            } else {
+                mAppHideService.clearNotificationsForPackage(packageName, userId);
+            }
         }
     };
 

@@ -36,4 +36,10 @@
     <string name="pattern_error_mismatch">Patterns don\'t match</string>
     <string name="pattern_error_incorrect">Wrong pattern</string>
     <string name="pattern_error_too_short">Connect at least 4 dots</string>
+
+    <string name="security_question_pet">What is your pet\'s name?</string>
+    <string name="security_question_city">What city were you born in?</string>
+    <string name="security_question_movie">What is your favorite movie?</string>
+    <string name="security_question_mother_maiden">What is your mother\'s maiden name?</string>
+    <string name="security_question_first_car">What was your first car?</string>
 </resources>
