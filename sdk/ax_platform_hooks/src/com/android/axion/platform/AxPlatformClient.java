@@ -242,6 +242,9 @@ public class AxPlatformClient {
     private final Object mLock = new Object();
     private Context mContext;
     private boolean mBound;
+    private boolean mBindDenied;
+    private int mReconnectAttempts;
+    private final Object mReconnectToken = new Object();
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private final ConcurrentHashMap<Listener, IAxPlatformCallback> mListeners =
             new ConcurrentHashMap<>();
@@ -288,24 +291,44 @@ public class AxPlatformClient {
     private final ServiceConnection mConnection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName name, IBinder service) {
-            mService = IAxPlatformService.Stub.asInterface(service);
+            synchronized (mLock) {
+                mService = IAxPlatformService.Stub.asInterface(service);
+                mReconnectAttempts = 0;
+            }
+            mHandler.removeCallbacksAndMessages(mReconnectToken);
             Log.d(TAG, "Connected to AxPlatform service");
             reregisterListeners();
         }
 
         @Override
         public void onServiceDisconnected(ComponentName name) {
-            mService = null;
+            synchronized (mLock) {
+                mService = null;
+                unbindLocked();
+            }
             Log.d(TAG, "Disconnected from AxPlatform service");
             scheduleReconnect();
         }
 
         @Override
         public void onBindingDied(ComponentName name) {
-            mService = null;
-            mBound = false;
+            synchronized (mLock) {
+                mService = null;
+                unbindLocked();
+            }
             Log.w(TAG, "Binding died, reconnecting");
             scheduleReconnect();
+        }
+
+        @Override
+        public void onNullBinding(ComponentName name) {
+            synchronized (mLock) {
+                mService = null;
+                unbindLocked();
+                mBindDenied = true;
+            }
+            mHandler.removeCallbacksAndMessages(mReconnectToken);
+            Log.w(TAG, "Null binding returned by AxPlatform service");
         }
     };
 
@@ -330,9 +353,20 @@ public class AxPlatformClient {
         bind();
     }
 
+    private void unbindLocked() {
+        if (mBound && mContext != null) {
+            try {
+                mContext.unbindService(mConnection);
+            } catch (IllegalArgumentException | IllegalStateException ignored) {
+            }
+        }
+        mBound = false;
+    }
+
     private void bind() {
+        boolean shouldReconnect = false;
         synchronized (mLock) {
-            if (mBound || mContext == null) return;
+            if (mBound || mContext == null || mBindDenied) return;
             Intent intent = new Intent(ACTION_BIND);
             intent.setPackage(SYSTEMUI_PACKAGE);
             try {
@@ -341,27 +375,46 @@ public class AxPlatformClient {
                         Context.BIND_AUTO_CREATE | Context.BIND_IMPORTANT);
                 if (!mBound) {
                     Log.w(TAG, "Failed to bind to AxPlatform service");
-                    scheduleReconnect();
+                    shouldReconnect = true;
                 }
             } catch (SecurityException e) {
-                Log.e(TAG, "bind", e);
+                mBindDenied = true;
+                mBound = false;
+                mHandler.removeCallbacksAndMessages(mReconnectToken);
+                Log.e(TAG, "bind denied", e);
             }
+        }
+        if (shouldReconnect) {
+            scheduleReconnect();
         }
     }
 
     private void scheduleReconnect() {
-        mHandler.removeCallbacksAndMessages(this);
-        mHandler.postDelayed(this::bind, this, RECONNECT_DELAY_MS);
+        final long delayMs;
+        synchronized (mLock) {
+            if (mContext == null || mBindDenied) return;
+            if (mReconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+                Log.w(TAG, "Max reconnect attempts reached; pausing automatic reconnect");
+                return;
+            }
+            int shift = Math.min(mReconnectAttempts, 5);
+            delayMs = Math.min(RECONNECT_DELAY_MS << shift, RECONNECT_MAX_DELAY_MS);
+            mReconnectAttempts++;
+        }
+        mHandler.removeCallbacksAndMessages(mReconnectToken);
+        mHandler.postDelayed(this::bind, mReconnectToken, delayMs);
     }
 
     private void reregisterListeners() {
         for (IAxPlatformCallback callback : mListeners.values()) {
             call("reregisterCallback", s -> s.registerCallback(callback));
         }
+        final List<IAxPlatformCallback> rawSnapshot;
         synchronized (mRawCallbacks) {
-            for (IAxPlatformCallback callback : mRawCallbacks) {
-                call("reregisterRawCallback", s -> s.registerCallback(callback));
-            }
+            rawSnapshot = new ArrayList<>(mRawCallbacks);
+        }
+        for (IAxPlatformCallback callback : rawSnapshot) {
+            call("reregisterRawCallback", s -> s.registerCallback(callback));
         }
     }
 
@@ -375,8 +428,17 @@ public class AxPlatformClient {
             if (service != null) {
                 action.run(service);
             } else {
-                Log.w(TAG, method + ": service not connected, attempting rebind");
-                bind();
+                boolean canRetry;
+                synchronized (mLock) {
+                    canRetry = mContext != null && !mBindDenied && !mBound;
+                    if (canRetry) {
+                        mReconnectAttempts = 0;
+                    }
+                }
+                if (canRetry) {
+                    Log.w(TAG, method + ": service not connected, attempting rebind");
+                    bind();
+                }
             }
         } catch (RemoteException e) {
             Log.e(TAG, method, e);
@@ -414,103 +476,117 @@ public class AxPlatformClient {
     }
 
     public Bundle getState(String feature) {
-        return query("getState:" + feature, s -> s.getState(feature), Bundle.EMPTY);
+        Bundle result = query("getState:" + feature, s -> s.getState(feature), Bundle.EMPTY);
+        return result != null ? result : Bundle.EMPTY;
     }
 
     public Bundle getAllStates() {
-        return query("getAllStates", IAxPlatformService::getAllStates, Bundle.EMPTY);
+        Bundle result = query("getAllStates", IAxPlatformService::getAllStates, Bundle.EMPTY);
+        return result != null ? result : Bundle.EMPTY;
     }
 
     public String[] getSupportedFeatures() {
-        return query("getSupportedFeatures", IAxPlatformService::getSupportedFeatures, new String[0]);
+        String[] result = query("getSupportedFeatures", IAxPlatformService::getSupportedFeatures, new String[0]);
+        return result != null ? result : new String[0];
     }
 
     public void registerCallback(IAxPlatformCallback callback) {
-        mRawCallbacks.add(callback);
+        if (callback == null) return;
+        synchronized (mRawCallbacks) {
+            if (!mRawCallbacks.contains(callback)) {
+                mRawCallbacks.add(callback);
+            }
+        }
         call("registerCallback", s -> s.registerCallback(callback));
     }
 
     public void unregisterCallback(IAxPlatformCallback callback) {
+        if (callback == null) return;
         mRawCallbacks.remove(callback);
         call("unregisterCallback", s -> s.unregisterCallback(callback));
     }
 
     public void addListener(Listener listener) {
-        if (mListeners.containsKey(listener)) return;
+        if (listener == null) return;
         IAxPlatformCallback callback = new IAxPlatformCallback.Stub() {
             @Override
             public void onStateChanged(String key, Bundle state) {
                 mHandler.post(() -> dispatchToListener(listener, key, state));
             }
         };
-        mListeners.put(listener, callback);
-        registerCallback(callback);
+        if (mListeners.putIfAbsent(listener, callback) != null) return;
+        call("registerListener", s -> s.registerCallback(callback));
     }
 
     public void removeListener(Listener listener) {
+        if (listener == null) return;
         IAxPlatformCallback callback = mListeners.remove(listener);
-        if (callback != null) unregisterCallback(callback);
+        if (callback != null) {
+            call("unregisterListener", s -> s.unregisterCallback(callback));
+        }
     }
 
     private void dispatchToListener(Listener listener, String key, Bundle state) {
-        listener.onStateChanged(key, state);
+        if (listener == null || key == null) return;
+        final Bundle safeState = state != null ? state : Bundle.EMPTY;
+        listener.onStateChanged(key, safeState);
         switch (key) {
             case KEY_CONFIG:
-                listener.onUiModeChanged(state.getBoolean("isDarkMode"));
-                listener.onOrientationChanged(state.getInt("orientation", 1));
-                listener.onFontScaleChanged(state.getFloat("fontScale", 1.0f));
-                listener.onDensityChanged(state.getInt("densityDpi", 0));
-                listener.onLocaleChanged(state.getString("locale", ""));
-                listener.onLayoutDirectionChanged(state.getInt("layoutDirection", 0));
+                listener.onUiModeChanged(safeState.getBoolean("isDarkMode"));
+                listener.onOrientationChanged(safeState.getInt("orientation", 1));
+                listener.onFontScaleChanged(safeState.getFloat("fontScale", 1.0f));
+                listener.onDensityChanged(safeState.getInt("densityDpi", 0));
+                listener.onLocaleChanged(safeState.getString("locale", ""));
+                listener.onLayoutDirectionChanged(safeState.getInt("layoutDirection", 0));
                 break;
             case KEY_KEYGUARD:
-                listener.onKeyguardVisibilityChanged(state.getBoolean("isShowing"));
-                listener.onKeyguardGoingAway(state.getBoolean("isGoingAway"));
-                listener.onDeviceUnlocked(state.getBoolean("isUnlocked"));
+                listener.onKeyguardVisibilityChanged(safeState.getBoolean("isShowing"));
+                listener.onKeyguardGoingAway(safeState.getBoolean("isGoingAway"));
+                listener.onDeviceUnlocked(safeState.getBoolean("isUnlocked"));
                 break;
             case KEY_DOZE:
-                listener.onDozeChanged(state.getBoolean("isDozing"));
-                listener.onPulsingChanged(state.getBoolean("isPulsing"));
-                listener.onDozeAmountChanged(state.getFloat("dozeAmount", 0f));
+                listener.onDozeChanged(safeState.getBoolean("isDozing"));
+                listener.onPulsingChanged(safeState.getBoolean("isPulsing"));
+                listener.onDozeAmountChanged(safeState.getFloat("dozeAmount", 0f));
                 listener.onAodChanged(
-                        state.getBoolean("aodEnabled"),
-                        state.getBoolean("isAodPowerSave"));
+                        safeState.getBoolean("aodEnabled"),
+                        safeState.getBoolean("isAodPowerSave"));
                 break;
             case KEY_BATTERY:
                 listener.onBatteryLevelChanged(
-                        state.getInt("level", -1),
-                        state.getBoolean("isCharging"),
-                        state.getBoolean("isPluggedIn"));
-                listener.onPowerSaveChanged(state.getBoolean("powerSave"));
-                listener.onWirelessChargingChanged(state.getBoolean("wireless"));
+                        safeState.getInt("level", -1),
+                        safeState.getBoolean("isCharging"),
+                        safeState.getBoolean("isPluggedIn"));
+                listener.onPowerSaveChanged(safeState.getBoolean("powerSave"));
+                listener.onWirelessChargingChanged(safeState.getBoolean("wireless"));
                 break;
             case KEY_MEDIA:
                 listener.onMediaStateChanged(
-                        state.getBoolean("isPlaying"),
-                        state.getString("track", ""),
-                        state.getString("artist", ""),
-                        state.getString("packageName", ""));
+                        safeState.getBoolean("isPlaying"),
+                        safeState.getString("track", ""),
+                        safeState.getString("artist", ""),
+                        safeState.getString("packageName", ""));
                 break;
             case KEY_ALARM:
                 listener.onAlarmChanged(
-                        state.getLong("triggerTime", 0L),
-                        state.getString("packageName", ""));
+                        safeState.getLong("triggerTime", 0L),
+                        safeState.getString("packageName", ""));
                 break;
             case KEY_CALENDAR:
                 listener.onCalendarChanged(
-                        state.getString("title", ""),
-                        state.getLong("startTime", 0L),
-                        state.getLong("endTime", 0L),
-                        state.getString("location", ""));
+                        safeState.getString("title", ""),
+                        safeState.getLong("startTime", 0L),
+                        safeState.getLong("endTime", 0L),
+                        safeState.getString("location", ""));
                 break;
             case KEY_NOW_PLAYING:
                 listener.onNowPlayingChanged(
-                        state.getString("action", ""),
-                        state);
+                        safeState.getString("action", ""),
+                        safeState);
                 break;
             default:
-                if (state.containsKey("active")) {
-                    listener.onFeatureChanged(key, state.getBoolean("active"));
+                if (safeState.containsKey("active")) {
+                    listener.onFeatureChanged(key, safeState.getBoolean("active"));
                 }
                 break;
         }
@@ -636,5 +712,7 @@ public class AxPlatformClient {
         return getState(KEY_ALARM).getString("packageName", "");
     }
 
-    private static final long RECONNECT_DELAY_MS = 3000L;
+    private static final long RECONNECT_DELAY_MS = 3_000L;
+    private static final long RECONNECT_MAX_DELAY_MS = 60_000L;
+    private static final int MAX_RECONNECT_ATTEMPTS = 8;
 }

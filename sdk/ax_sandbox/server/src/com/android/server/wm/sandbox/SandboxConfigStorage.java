@@ -1,6 +1,7 @@
 package com.android.server.wm.sandbox;
 
 import android.content.ContentResolver;
+import android.os.UserHandle;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.Slog;
@@ -20,8 +21,12 @@ public final class SandboxConfigStorage {
     }
 
     public static JSONObject readConfig(ContentResolver resolver) {
+        return readConfig(resolver, UserHandle.USER_CURRENT);
+    }
+
+    public static JSONObject readConfig(ContentResolver resolver, int userId) {
         synchronized (sFileLock) {
-            String str = Settings.Secure.getString(resolver, SETTING_SANDBOX_CONFIG);
+            String str = Settings.Secure.getStringForUser(resolver, SETTING_SANDBOX_CONFIG, userId);
             if (TextUtils.isEmpty(str)) {
                 return new JSONObject();
             }
@@ -35,8 +40,12 @@ public final class SandboxConfigStorage {
     }
 
     public static void updateConfig(ContentResolver resolver, Consumer<JSONObject> updater) {
+        updateConfig(resolver, UserHandle.USER_CURRENT, updater);
+    }
+
+    public static void updateConfig(ContentResolver resolver, int userId, Consumer<JSONObject> updater) {
         synchronized (sFileLock) {
-            String str = Settings.Secure.getString(resolver, SETTING_SANDBOX_CONFIG);
+            String str = Settings.Secure.getStringForUser(resolver, SETTING_SANDBOX_CONFIG, userId);
             JSONObject config;
             try {
                 config = TextUtils.isEmpty(str) ? new JSONObject() : new JSONObject(str);
@@ -45,7 +54,8 @@ public final class SandboxConfigStorage {
             }
             try {
                 updater.accept(config);
-                Settings.Secure.putString(resolver, SETTING_SANDBOX_CONFIG, config.toString());
+                Settings.Secure.putStringForUser(
+                        resolver, SETTING_SANDBOX_CONFIG, config.toString(), userId);
             } catch (Exception e) {
                 Slog.e(TAG, "Failed to update sandbox_config JSON", e);
             }

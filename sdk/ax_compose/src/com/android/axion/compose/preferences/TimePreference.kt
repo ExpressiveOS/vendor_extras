@@ -22,12 +22,16 @@ import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,7 +44,7 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +76,7 @@ fun SecureTimePreference(
         true
     }
 
-    var showDialog by remember { mutableStateOf(false) }
+    var showDialog by rememberSaveable { mutableStateOf(false) }
     val formattedTime = formatTimeString(context, value)
 
     BasePreference(
@@ -144,7 +148,10 @@ private fun TimePickerDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .horizontalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 TimePicker(state = timePickerState)
@@ -159,6 +166,7 @@ private fun TimePickerDialog(
                     onTimeSelected("$hour$minute")
                 },
                 shape = CircleShape,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
                 Text(
                     text = stringResource(R.string.ax_dialog_ok),
@@ -170,6 +178,7 @@ private fun TimePickerDialog(
             OutlinedButton(
                 onClick = onDismiss,
                 shape = CircleShape,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
                 Text(
                     text = stringResource(R.string.ax_dialog_cancel),

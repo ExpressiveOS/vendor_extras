@@ -26,6 +26,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
 
 #if __has_include("skia/filters/BlurFilter.h")
 #include "skia/filters/BlurFilter.h"
@@ -47,6 +48,7 @@ public:
     sk_sp<SkImage> generate(SkiaGpuContext* context, const uint32_t radius,
                             const sk_sp<SkImage> blurInput, const SkRect& blurRect) const override;
     uint32_t effectiveRadius(uint32_t radius) const override;
+    void clearSurfacePool() const;
 
 private:
     sk_sp<SkRuntimeEffect> mHalfResDownSampleBlurEffect;
@@ -60,9 +62,11 @@ private:
     static constexpr float kRadiusToScaledRadius = kDefaultScale * kRadiusToSigma;
 
     static constexpr int kMaxSurfaces = 4;
-    static constexpr size_t kPoolCapacity = 16;
+    static constexpr size_t kPoolCapacity = 6;
     static constexpr size_t kMaxCachedRadius = 256;
     static constexpr int64_t kInterFrameThresholdUs = 6000;
+    static constexpr int64_t kIdleTrimThresholdUs = 5000000;
+    static constexpr uint64_t kStaleFrameThreshold = 120;
 
     struct SurfaceSlot {
         SkImageInfo info;
@@ -71,6 +75,7 @@ private:
         uint64_t lastUsedFrame = 0;
     };
 
+    mutable std::mutex mPoolMutex;
     mutable std::array<std::array<SurfaceSlot, kPoolCapacity>, kMaxSurfaces> mPools;
     mutable std::array<size_t, kMaxSurfaces> mCounts = {};
     mutable uint64_t mFrameCounter = 0;
@@ -81,8 +86,9 @@ private:
     std::array<sk_sp<const SkData>, kMaxCachedRadius + 1> mPrecomputedUniformsDiag;
     std::array<sk_sp<const SkData>, kMaxCachedRadius + 1> mPrecomputedFinalUniforms;
 
-    sk_sp<SkSurface> obtainSurface(SkiaGpuContext* context, const SkImageInfo& info,
-                                   int index, size_t slotOffset) const;
+    void trimStaleSurfacesLocked(SkiaGpuContext* activeContext, bool evictAll) const;
+    sk_sp<SkSurface> obtainSurfaceLocked(SkiaGpuContext* context, const SkImageInfo& info,
+                                         int index, size_t slotOffset) const;
 
     void blurInto(const sk_sp<SkSurface>& drawSurface, sk_sp<SkShader> input,
                   const sk_sp<const SkData>& uniforms, const float alpha,

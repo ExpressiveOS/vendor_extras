@@ -1,8 +1,10 @@
 package com.android.axion.sandbox.ui
 
+import android.animation.ValueAnimator
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.tween
@@ -69,8 +71,14 @@ fun PinTransformingSlot(
     val scaleAnim = remember { Animatable(if (isFilled) 1f else 0.8f) }
     val rotationAnim = remember { Animatable(0f) }
 
-    LaunchedEffect(isFilled) {
-        if (isFilled) {
+    val animatorsEnabled = ValueAnimator.areAnimatorsEnabled()
+
+    LaunchedEffect(isFilled, animatorsEnabled) {
+        if (!animatorsEnabled) {
+            morphProgress.snapTo(if (isFilled) 1f else 0f)
+            scaleAnim.snapTo(if (isFilled) 1f else 0.8f)
+            rotationAnim.snapTo(0f)
+        } else if (isFilled) {
             animateSlotEntry(slotIndex, morphProgress, scaleAnim, rotationAnim)
         } else {
             animateSlotExit(morphProgress, scaleAnim)
@@ -85,7 +93,7 @@ fun PinTransformingSlot(
 
     val animatedColor = animateColorAsState(
         targetValue = targetColor,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = if (animatorsEnabled) tween(durationMillis = 200) else snap(),
         label = "slotColor"
     ).value
 

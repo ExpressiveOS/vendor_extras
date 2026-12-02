@@ -668,10 +668,17 @@ open class BlurEngine @JvmOverloads constructor(
         blurDrawable.setColor(color)
         applyCornerRadius(blurDrawable, cornerRadii, cornerRadius)
         setBoundsIfChanged(blurDrawable, left, top, right, bottom)
-        val save = canvas.save()
+        val needsFade = fadeTopRatio > 0f || fadeBottomRatio < 1f
+        val save = if (needsFade) {
+            canvas.saveLayer(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(), null)
+        } else {
+            canvas.save()
+        }
         clip(canvas, left, top, right, bottom, cornerRadii, cornerRadius, clipPath)
         blurDrawable.draw(canvas)
-        applyFadeGradient(canvas, left, top, right, bottom)
+        if (needsFade) {
+            applyFadeGradient(canvas, left, top, right, bottom)
+        }
         canvas.restoreToCount(save)
         return true
     }
@@ -707,6 +714,7 @@ open class BlurEngine @JvmOverloads constructor(
         }
         if (shouldRecordSource(source) && !recordSource(source)) return false
         sourceBlurNode.setRenderEffect(resolveSourceBlurEffect())
+        val needsFade = fadeTopRatio > 0f || fadeBottomRatio < 1f
         val save = if (alpha < 255) {
             canvas.saveLayerAlpha(
                 left.toFloat(),
@@ -714,6 +722,14 @@ open class BlurEngine @JvmOverloads constructor(
                 right.toFloat(),
                 bottom.toFloat(),
                 alpha,
+            )
+        } else if (needsFade) {
+            canvas.saveLayer(
+                left.toFloat(),
+                top.toFloat(),
+                right.toFloat(),
+                bottom.toFloat(),
+                null,
             )
         } else {
             canvas.save()
@@ -723,7 +739,9 @@ open class BlurEngine @JvmOverloads constructor(
         if (withOverlay) {
             drawOverlay(canvas, left, top, right, bottom, cornerRadii, cornerRadius, clipPath)
         }
-        applyFadeGradient(canvas, left, top, right, bottom)
+        if (needsFade) {
+            applyFadeGradient(canvas, left, top, right, bottom)
+        }
         canvas.restoreToCount(save)
         return true
     }
@@ -1333,9 +1351,8 @@ open class BlurEngine @JvmOverloads constructor(
         )
         fadeGradientPaint.blendMode = BlendMode.DST_IN
 
-        val saveCount = canvas.saveLayer(null, fadeGradientPaint)
         canvas.drawRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(), fadeGradientPaint)
-        canvas.restoreToCount(saveCount)
+        fadeGradientPaint.shader = null
     }
 
     private fun applyBlurSettings() {
@@ -1484,6 +1501,7 @@ open class BlurEngine @JvmOverloads constructor(
 
     private inner class ViewFrameState {
         private var metrics = ViewMetrics()
+        private val clipRect = Rect()
 
         fun update(
             target: View,
@@ -1497,7 +1515,7 @@ open class BlurEngine @JvmOverloads constructor(
             target.transformMatrixToGlobal(matrix)
             matrix.mapRect(rect)
             val targetVisibleInWindow = target.getGlobalVisibleRect(visibleRect)
-            val targetClipSet = target.getClipBounds(visibleRect)
+            val targetClipSet = target.getClipBounds(clipRect)
             val nextMetrics = ViewMetrics(
                 width = target.width,
                 height = target.height,
@@ -1515,10 +1533,10 @@ open class BlurEngine @JvmOverloads constructor(
                 visBottom = if (targetVisibleInWindow) visibleRect.bottom else Int.MIN_VALUE,
                 alpha = target.visualAlpha(),
                 clipIsSet = targetClipSet,
-                clipLeft = if (targetClipSet) visibleRect.left else Int.MIN_VALUE,
-                clipTop = if (targetClipSet) visibleRect.top else Int.MIN_VALUE,
-                clipRight = if (targetClipSet) visibleRect.right else Int.MIN_VALUE,
-                clipBottom = if (targetClipSet) visibleRect.bottom else Int.MIN_VALUE,
+                clipLeft = if (targetClipSet) clipRect.left else Int.MIN_VALUE,
+                clipTop = if (targetClipSet) clipRect.top else Int.MIN_VALUE,
+                clipRight = if (targetClipSet) clipRect.right else Int.MIN_VALUE,
+                clipBottom = if (targetClipSet) clipRect.bottom else Int.MIN_VALUE,
             )
             val changed = metrics != nextMetrics
             if (changed) {

@@ -1,25 +1,27 @@
 package com.android.axion.sandbox.ui
 
+import android.animation.ValueAnimator
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,11 +43,16 @@ fun BouncerPrompt(
     val message = remember(title, subtitle, isError) {
         BouncerPromptMessage(title = title, subtitle = subtitle, isError = isError)
     }
+    val animatorsEnabled = ValueAnimator.areAnimatorsEnabled()
 
     Crossfade(
         targetState = message,
         label = "BouncerPromptCrossfade",
-        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        animationSpec = if (animatorsEnabled) {
+            tween(durationMillis = 200, easing = FastOutSlowInEasing)
+        } else {
+            snap()
+        },
         modifier = modifier.fillMaxWidth()
     ) { currentMessage ->
         PromptContent(currentMessage)
@@ -77,7 +84,7 @@ private fun PromptContent(message: BouncerPromptMessage) {
             color = titleColor,
             textAlign = TextAlign.Center,
             overflow = TextOverflow.Ellipsis,
-            maxLines = 1
+            maxLines = 2
         )
 
         message.subtitle?.takeIf { it.isNotEmpty() }?.let {
@@ -95,7 +102,7 @@ private fun SubtitleText(subtitle: String, color: Color) {
         color = color,
         textAlign = TextAlign.Center,
         overflow = TextOverflow.Ellipsis,
-        maxLines = 2
+        maxLines = 3
     )
 }
 
@@ -105,10 +112,16 @@ fun ZoomFadeContainer(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val scale = remember { Animatable(0.92f) }
-    val alpha = remember { Animatable(0f) }
+    val animatorsEnabled = ValueAnimator.areAnimatorsEnabled()
+    val scale = remember { Animatable(if (animatorsEnabled) 0.92f else 1f) }
+    val alpha = remember { Animatable(if (animatorsEnabled) 0f else 1f) }
 
-    LaunchedEffect(isExiting) {
+    LaunchedEffect(isExiting, animatorsEnabled) {
+        if (!animatorsEnabled) {
+            scale.snapTo(1f)
+            alpha.snapTo(if (isExiting) 0f else 1f)
+            return@LaunchedEffect
+        }
         if (isExiting) {
             launch {
                 scale.animateTo(

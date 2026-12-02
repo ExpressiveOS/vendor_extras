@@ -132,8 +132,39 @@ GlassBlurFilter::GlassBlurFilter(RuntimeEffectManager& effectManager)
 uint32_t GlassBlurFilter::effectiveRadius(uint32_t radius) const {
     return radius;
 }
-sk_sp<SkSurface> GlassBlurFilter::obtainSurface(SkiaGpuContext* context, const SkImageInfo& info,
-                                                int index, size_t slotOffset) const {
+
+void GlassBlurFilter::clearSurfacePool() const {
+    std::lock_guard<std::mutex> lock(mPoolMutex);
+    trimStaleSurfacesLocked(nullptr, /*evictAll=*/true);
+}
+
+void GlassBlurFilter::trimStaleSurfacesLocked(SkiaGpuContext* activeContext, bool evictAll) const {
+    for (int level = 0; level < kMaxSurfaces; ++level) {
+        auto& pool = mPools[level];
+        size_t& count = mCounts[level];
+        size_t writeIdx = 0;
+        for (size_t i = 0; i < count; ++i) {
+            auto& slot = pool[i];
+            const bool contextMismatch = activeContext != nullptr && slot.context != activeContext;
+            const bool isStale = mFrameCounter > slot.lastUsedFrame &&
+                    (mFrameCounter - slot.lastUsedFrame) > kStaleFrameThreshold;
+            if (evictAll || !slot.surface || contextMismatch || isStale) {
+                slot = SurfaceSlot{};
+            } else {
+                if (writeIdx != i) {
+                    pool[writeIdx] = std::move(slot);
+                    slot = SurfaceSlot{};
+                }
+                ++writeIdx;
+            }
+        }
+        count = writeIdx;
+    }
+}
+
+sk_sp<SkSurface> GlassBlurFilter::obtainSurfaceLocked(SkiaGpuContext* context,
+                                                      const SkImageInfo& info,
+                                                      int index, size_t slotOffset) const {
     if (index < 0 || index >= kMaxSurfaces || !context) {
         return nullptr;
     }
@@ -231,14 +262,23 @@ sk_sp<SkImage> GlassBlurFilter::generate(SkiaGpuContext* context, const uint32_t
         return input;
     }
 
+    std::lock_guard<std::mutex> lock(mPoolMutex);
+
     const auto now = std::chrono::steady_clock::now();
-    const auto elapsedUs =
-            std::chrono::duration_cast<std::chrono::microseconds>(now - mLastCallTime).count();
+    const bool hasPreviousCall = mLastCallTime.time_since_epoch().count() != 0;
+    const auto elapsedUs = hasPreviousCall
+            ? std::chrono::duration_cast<std::chrono::microseconds>(now - mLastCallTime).count()
+            : 0;
     mLastCallTime = now;
 
-    if (elapsedUs > kInterFrameThresholdUs) {
+    if (!hasPreviousCall || elapsedUs > kInterFrameThresholdUs) {
         ++mFrameCounter;
         mLayerInFrameIndex = 0;
+        if (hasPreviousCall && elapsedUs > kIdleTrimThresholdUs) {
+            trimStaleSurfacesLocked(context, /*evictAll=*/true);
+        } else if ((mFrameCounter % 60) == 0) {
+            trimStaleSurfacesLocked(context, /*evictAll=*/false);
+        }
     } else {
         ++mLayerInFrameIndex;
     }
@@ -268,7 +308,7 @@ sk_sp<SkImage> GlassBlurFilter::generate(SkiaGpuContext* context, const uint32_t
         if (info.colorType() == kRGBA_F16_SkColorType) {
             info = info.makeColorType(kRGBA_8888_SkColorType);
         }
-        return obtainSurface(context, info, index, mLayerInFrameIndex);
+        return obtainSurfaceLocked(context, info, index, mLayerInFrameIndex);
     };
 
     std::array<sk_sp<SkSurface>, kMaxSurfaces> surfaces = {};

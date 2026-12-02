@@ -133,27 +133,29 @@ fun rememberAxBlurEnabled(
     val resolver = LocalContext.current.contentResolver
     val globalSettings = remember(resolver) { SettingsFlow(resolver, SettingsType.GLOBAL) }
     val globalDefaultDisabled = !AxBlurProperties.defaultGlobalBlurEnabled
-    val globalDisabled by remember(globalSettings, globalDefaultDisabled) {
-        globalSettings.observeBoolean(Settings.Global.DISABLE_WINDOW_BLURS, globalDefaultDisabled)
-    }.collectAsState(
-        initial = globalSettings.getInt(
+    val initialGlobalDisabled = remember(globalSettings, globalDefaultDisabled) {
+        globalSettings.getInt(
             Settings.Global.DISABLE_WINDOW_BLURS,
             if (globalDefaultDisabled) 1 else 0,
-        ) != 0,
-    )
+        ) != 0
+    }
+    val globalDisabled by remember(globalSettings, globalDefaultDisabled) {
+        globalSettings.observeBoolean(Settings.Global.DISABLE_WINDOW_BLURS, globalDefaultDisabled)
+    }.collectAsState(initial = initialGlobalDisabled)
     val enabledKey = settingsSpec.enabledKey
     val settingEnabled = if (enabledKey == null) {
         true
     } else {
         val secureSettings = remember(resolver) { SettingsFlow(resolver, SettingsType.SECURE) }
-        val value by remember(secureSettings, enabledKey, settingsSpec.defaultEnabled) {
-            secureSettings.observeBoolean(enabledKey, settingsSpec.defaultEnabled)
-        }.collectAsState(
-            initial = secureSettings.getInt(
+        val initialSettingEnabled = remember(secureSettings, enabledKey, settingsSpec.defaultEnabled) {
+            secureSettings.getInt(
                 enabledKey,
                 if (settingsSpec.defaultEnabled) 1 else 0,
-            ) != 0,
-        )
+            ) != 0
+        }
+        val value by remember(secureSettings, enabledKey, settingsSpec.defaultEnabled) {
+            secureSettings.observeBoolean(enabledKey, settingsSpec.defaultEnabled)
+        }.collectAsState(initial = initialSettingEnabled)
         value
     }
     return !globalDisabled && settingEnabled
