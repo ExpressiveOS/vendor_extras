@@ -227,7 +227,7 @@ fun ExpressiveConnectedToggleButton(
     val haptics = rememberExpressiveHaptics()
 
     val baseShapes = when {
-        count <= 1 -> ToggleButtonDefaults.shapes(
+        count <= 1 -> ToggleButtonShapes(
             shape = CircleShape,
             pressedShape = RoundedCornerShape(14.dp),
             checkedShape = CircleShape,
@@ -265,7 +265,7 @@ fun ExpressiveConnectedToggleButton(
             modifier = modifier,
             enabled = enabled,
             shapes = resolvedShapes,
-            colors = ToggleButtonDefaults.tonalToggleButtonColors(
+            colors = ToggleButtonDefaults.filledTonalToggleButtonColors(
                 containerColor = colorScheme.surfaceContainerHigh,
                 contentColor = colorScheme.onSurface,
                 checkedContainerColor = colorScheme.secondaryContainer,
