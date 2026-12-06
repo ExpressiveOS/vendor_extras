@@ -24,9 +24,9 @@
     <color name="system_neutral1_300">#AFAFB6</color>
     <color name="system_neutral1_400">#91929A</color>
     <color name="system_neutral1_500">#74767F</color>
-    <color name="system_neutral1_600">#2C2C2C</color>
-    <color name="system_neutral1_700">#1C1C1C</color>
-    <color name="system_neutral1_800">#141414</color>
+    <color name="system_neutral1_600">#222226</color>
+    <color name="system_neutral1_700">#18181B</color>
+    <color name="system_neutral1_800">#141416</color>
     <color name="system_neutral1_900">#000000</color>
     <color name="system_neutral1_1000">#000000</color>
 
@@ -39,9 +39,9 @@
     <color name="system_neutral2_400">#8E9099</color>
     <color name="system_neutral2_500">#74767F</color>
     <color name="system_neutral2_600">#585A62</color>
-    <color name="system_neutral2_700">#3A3C42</color>
-    <color name="system_neutral2_800">#1C1C1C</color>
-    <color name="system_neutral2_900">#0D0D0D</color>
+    <color name="system_neutral2_700">#34343A</color>
+    <color name="system_neutral2_800">#18181B</color>
+    <color name="system_neutral2_900">#101012</color>
     <color name="system_neutral2_1000">#000000</color>
 
     <color name="system_accent1_1000">#000000</color>
@@ -59,13 +59,13 @@
     <color name="system_surface_dark">#000000</color>
     <color name="system_surface_dim_dark">#000000</color>
     <color name="system_surface_container_lowest_dark">#000000</color>
-    <color name="system_surface_container_low_dark">#0D0D0D</color>
-    <color name="system_surface_container_dark">#141414</color>
-    <color name="system_surface_container_high_dark">#1C1C1C</color>
-    <color name="system_surface_container_highest_dark">#242424</color>
-    <color name="system_surface_bright_dark">#2C2C2C</color>
+    <color name="system_surface_container_low_dark">#101012</color>
+    <color name="system_surface_container_dark">#141416</color>
+    <color name="system_surface_container_high_dark">#18181B</color>
+    <color name="system_surface_container_highest_dark">#1C1C1F</color>
+    <color name="system_surface_bright_dark">#222226</color>
 
     <!-- WCAG 2.2 AA outlines & dividers on AMOLED dark surfaces -->
     <color name="system_outline_dark">#8E9099</color>
-    <color name="system_outline_variant_dark">#3A3C42</color>
+    <color name="system_outline_variant_dark">#34343A</color>
 </resources>
