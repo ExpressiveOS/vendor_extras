@@ -17,6 +17,7 @@
 
 package com.android.axion.compose.scaffold
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.DecayAnimationSpec
@@ -267,7 +268,16 @@ fun AxionLargeTopAppBar(
     } else {
         0f
     }
-    val appBarContainerColor = colors.containerColor(collapsedFraction)
+    val colorTransitionFraction = if (scrollBehavior.state.overlappedFraction > 0.01f) 1f else 0f
+    val appBarContainerColor by animateColorAsState(
+        targetValue = colors.containerColor(colorTransitionFraction),
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            MaterialTheme.motionScheme.fastEffectsSpec()
+        },
+        label = "AxionAppBarContainerColor",
+    )
 
     val actionsRow = @Composable {
         Row(
