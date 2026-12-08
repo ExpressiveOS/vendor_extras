@@ -16,5 +16,5 @@ runtime_resource_overlay {
     name: "NavbarMotoPixelLauncherOverlay",
     product_specific: true,
     sdk_version: "current",
-    theme: "NavbarMoto",
+    theme: "NavbarMotoPixelLauncher",
 }
