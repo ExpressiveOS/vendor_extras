@@ -20,8 +20,7 @@ endif
 
 PRODUCT_PACKAGES += \
     HideSmartSpace \
-    ImeNavBarSpaceOverlay \
-    SmartSpaceOffset
+    ImeNavBarSpaceOverlay
 
 # Fonts
 PRODUCT_PACKAGES += \
@@ -193,7 +192,19 @@ PRODUCT_PACKAGES += \
     IconShapeSevenSidedCookieOverlay \
     IconShapeStretchedOverlay
 
-# Navbar styles
+# Navbar styles (SystemUI phone NavigationBarView + launcher Taskbar 3-button overlays)
+PRODUCT_PACKAGES += \
+    NavbarAndroidOverlay \
+    NavbarAsusOverlay \
+    NavbarDoraOverlay \
+    NavbarMotoOverlay \
+    NavbarNexusOverlay \
+    NavbarOldOverlay \
+    NavbarOnePlusOverlay \
+    NavbarOneUiOverlay \
+    NavbarSammyOverlay \
+    NavbarTecnoCamonOverlay
+
 ifeq ($(WITH_GMS),true)
 PRODUCT_PACKAGES += \
     NavbarAndroidPixelLauncherOverlay \
@@ -206,18 +217,6 @@ PRODUCT_PACKAGES += \
     NavbarOneUiPixelLauncherOverlay \
     NavbarSammyPixelLauncherOverlay \
     NavbarTecnoCamonPixelLauncherOverlay
-else
-PRODUCT_PACKAGES += \
-    NavbarAndroidOverlay \
-    NavbarAsusOverlay \
-    NavbarDoraOverlay \
-    NavbarMotoOverlay \
-    NavbarNexusOverlay \
-    NavbarOldOverlay \
-    NavbarOnePlusOverlay \
-    NavbarOneUiOverlay \
-    NavbarSammyOverlay \
-    NavbarTecnoCamonOverlay
 endif
 
 # Expressive Launcher draws the 3-button bar on phones (its taskbar, as the
