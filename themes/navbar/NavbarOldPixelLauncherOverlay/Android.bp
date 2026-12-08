@@ -16,5 +16,5 @@ runtime_resource_overlay {
     name: "NavbarOldPixelLauncherOverlay",
     product_specific: true,
     sdk_version: "current",
-    theme: "NavbarOld",
+    theme: "NavbarOldPixelLauncher",
 }

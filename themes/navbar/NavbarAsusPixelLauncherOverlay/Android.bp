@@ -16,5 +16,5 @@ runtime_resource_overlay {
     name: "NavbarAsusPixelLauncherOverlay",
     product_specific: true,
     sdk_version: "current",
-    theme: "NavbarAsus",
+    theme: "NavbarAsusPixelLauncher",
 }

@@ -16,5 +16,5 @@ runtime_resource_overlay {
     name: "NavbarOneUiPixelLauncherOverlay",
     product_specific: true,
     sdk_version: "current",
-    theme: "NavbarOneUi",
+    theme: "NavbarOneUiPixelLauncher",
 }

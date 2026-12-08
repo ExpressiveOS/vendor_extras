@@ -16,5 +16,5 @@ runtime_resource_overlay {
     name: "NavbarDoraPixelLauncherOverlay",
     product_specific: true,
     sdk_version: "current",
-    theme: "NavbarDora",
+    theme: "NavbarDoraPixelLauncher",
 }

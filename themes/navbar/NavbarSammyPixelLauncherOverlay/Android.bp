@@ -16,5 +16,5 @@ runtime_resource_overlay {
     name: "NavbarSammyPixelLauncherOverlay",
     product_specific: true,
     sdk_version: "current",
-    theme: "NavbarSammy",
+    theme: "NavbarSammyPixelLauncher",
 }
