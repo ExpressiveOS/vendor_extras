@@ -103,7 +103,7 @@ public final class AxSandboxService extends SystemService {
         HiddenNotificationController notifController = new HiddenNotificationController();
         mAppHideService = new AppHideService(mContext, mAppHideRepository, notifController);
         mAppLockService = new AppLockService(mContext, mAtms, mAppLockRepository);
-        mIsolationService = new SandboxIsolationService(mIsolationRepository);
+        mIsolationService = new SandboxIsolationService(mContext, mIsolationRepository);
         mSpoofService = new SettingsSpoofService(mSpoofRepository);
     }
 
