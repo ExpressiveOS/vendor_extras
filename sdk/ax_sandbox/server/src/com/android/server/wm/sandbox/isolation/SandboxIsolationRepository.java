@@ -196,7 +196,10 @@ public class SandboxIsolationRepository {
             for (int i = 0; i < arr.length(); i++) {
                 String entry = arr.optString(i);
                 if (!TextUtils.isEmpty(entry)) {
-                    result.add(entry.contains(":") ? entry : entry + ":0");
+                    String normalized = entry.contains(":") ? entry : entry + ":0";
+                    if (!SandboxIsolationService.isBlacklistedPackage(getPackageName(normalized))) {
+                        result.add(normalized);
+                    }
                 }
             }
         }
@@ -214,6 +217,9 @@ public class SandboxIsolationRepository {
         while (keys.hasNext()) {
             String rawKey = keys.next();
             String key = rawKey.contains(":") ? rawKey : rawKey + ":0";
+            if (SandboxIsolationService.isBlacklistedPackage(getPackageName(key))) {
+                continue;
+            }
             JSONArray arr = gidObj.optJSONArray(rawKey);
             if (arr != null && arr.length() > 0) {
                 int[] gids = new int[arr.length()];
