@@ -109,6 +109,25 @@ public class SandboxIsolationService {
         return mRepository.getSandboxedPackages(userId);
     }
 
+    public boolean isPackageDetached(String packageName, int userId) {
+        if (isBlacklistedPackage(packageName)) {
+            return false;
+        }
+        return mRepository.isPackageDetached(packageName, userId);
+    }
+
+    public void setPackageDetached(String packageName, boolean detached, int userId) {
+        if (detached && !isPackageIsolatable(packageName, userId)) {
+            Slog.w(TAG, "Refusing to detach protected system package: " + packageName);
+            return;
+        }
+        mRepository.setPackageDetached(packageName, detached, userId);
+    }
+
+    public List<String> getDetachedPackages(int userId) {
+        return mRepository.getDetachedPackages(userId);
+    }
+
     public void setRestrictedGids(String packageName, int[] gids, int userId) {
         if (gids != null && gids.length > 0 && !isPackageIsolatable(packageName, userId)) {
             Slog.w(TAG, "Refusing to restrict GIDs on protected package: " + packageName);
