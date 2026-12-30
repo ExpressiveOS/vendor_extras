@@ -368,6 +368,35 @@ public class AxSandboxManager {
     }
 
     /** @hide */
+    public boolean isPackageDetached(@NonNull String packageName, int userId) {
+        try {
+            return getService().isSandboxPackageDetached(packageName, userId);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    /** @hide */
+    public void setPackageDetached(@NonNull String packageName, boolean detached, int userId) {
+        try {
+            getService().setSandboxPackageDetached(packageName, detached, userId);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    /** @hide */
+    @NonNull
+    public List<String> getDetachedPackages(int userId) {
+        try {
+            List<String> result = getService().getSandboxDetachedPackages(userId);
+            return result != null ? result : Collections.emptyList();
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    /** @hide */
     public void setRestrictedGids(@NonNull String packageName, int[] gids, int userId) {
         try {
             getService().setSandboxRestrictedGids(packageName, gids, userId);

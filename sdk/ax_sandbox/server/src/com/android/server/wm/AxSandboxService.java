@@ -313,6 +313,18 @@ public final class AxSandboxService extends SystemService {
         return mIsolationService.getSandboxedPackages(userId);
     }
 
+    public boolean isPackageDetached(String packageName, int userId) {
+        return mIsolationService.isPackageDetached(packageName, userId);
+    }
+
+    public void setPackageDetached(String packageName, boolean detached, int userId) {
+        mIsolationService.setPackageDetached(packageName, detached, userId);
+    }
+
+    public List<String> getDetachedPackages(int userId) {
+        return mIsolationService.getDetachedPackages(userId);
+    }
+
     public void setRestrictedGids(String packageName, int[] gids, int userId) {
         mIsolationService.setRestrictedGids(packageName, gids, userId);
     }

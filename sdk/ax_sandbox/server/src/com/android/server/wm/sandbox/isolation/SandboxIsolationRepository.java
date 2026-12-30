@@ -29,6 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class SandboxIsolationRepository {
     public static final String KEY_SANDBOXED_PKGS = "sandboxed_pkgs";
+    public static final String KEY_DETACHED_PKGS = "detached_pkgs";
     public static final String KEY_HIDEDEVOPTS_PKGS = "hidedevopts_pkgs";
     public static final String KEY_GID_RESTRICTIONS = "gid_restrictions";
     public static final String KEY_DATA_ISOLATION = "data_isolation_pkgs";
@@ -38,6 +39,7 @@ public class SandboxIsolationRepository {
     private final Handler mBgHandler;
 
     private final Set<String> mSandboxedPackages = ConcurrentHashMap.newKeySet();
+    private final Set<String> mDetachedPackages = ConcurrentHashMap.newKeySet();
     private final Set<String> mHideDevOptsPackages = ConcurrentHashMap.newKeySet();
     private final Map<String, int[]> mGidRestrictions = new ConcurrentHashMap<>();
     private final Set<String> mDataIsolationPackages = ConcurrentHashMap.newKeySet();
@@ -114,6 +116,32 @@ public class SandboxIsolationRepository {
         return changed;
     }
 
+    public boolean isPackageDetached(String packageName, int userId) {
+        if (TextUtils.isEmpty(packageName)) return false;
+        return mDetachedPackages.contains(toKey(packageName, userId));
+    }
+
+    public List<String> getDetachedPackages(int userId) {
+        List<String> result = new ArrayList<>();
+        for (String key : mDetachedPackages) {
+            if (getUserId(key) == userId) {
+                result.add(getPackageName(key));
+            }
+        }
+        return result;
+    }
+
+    public boolean setPackageDetached(String packageName, boolean detached, int userId) {
+        if (TextUtils.isEmpty(packageName)) return false;
+        String key = toKey(packageName, userId);
+        boolean changed = detached ? mDetachedPackages.add(key) : mDetachedPackages.remove(key);
+        if (changed) {
+            scheduleSave();
+            broadcastPackageChange(packageName, userId);
+        }
+        return changed;
+    }
+
     public boolean isDevOptionsHidden(String packageName, int userId) {
         if (TextUtils.isEmpty(packageName)) return false;
         return mHideDevOptsPackages.contains(toKey(packageName, userId));
@@ -174,11 +202,15 @@ public class SandboxIsolationRepository {
         JSONObject config = SandboxConfigStorage.readConfig(mContentResolver);
 
         Set<String> sandboxed = loadSet(config, KEY_SANDBOXED_PKGS);
+        Set<String> detached = loadSet(config, KEY_DETACHED_PKGS);
         Set<String> devOpts = loadSet(config, KEY_HIDEDEVOPTS_PKGS);
         Set<String> dataIso = loadSet(config, KEY_DATA_ISOLATION);
 
         mSandboxedPackages.removeIf(p -> !sandboxed.contains(p));
         mSandboxedPackages.addAll(sandboxed);
+
+        mDetachedPackages.removeIf(p -> !detached.contains(p));
+        mDetachedPackages.addAll(detached);
 
         mHideDevOptsPackages.removeIf(p -> !devOpts.contains(p));
         mHideDevOptsPackages.addAll(devOpts);
@@ -236,6 +268,7 @@ public class SandboxIsolationRepository {
     private void scheduleSave() {
         mBgHandler.post(() -> {
             JSONArray sandboxedArr = new JSONArray(mSandboxedPackages);
+            JSONArray detachedArr = new JSONArray(mDetachedPackages);
             JSONArray devOptsArr = new JSONArray(mHideDevOptsPackages);
             JSONArray isolationArr = new JSONArray(mDataIsolationPackages);
             JSONObject gidObj = new JSONObject();
@@ -252,6 +285,7 @@ public class SandboxIsolationRepository {
             SandboxConfigStorage.updateConfig(mContentResolver, config -> {
                 try {
                     config.put(KEY_SANDBOXED_PKGS, sandboxedArr);
+                    config.put(KEY_DETACHED_PKGS, detachedArr);
                     config.put(KEY_HIDEDEVOPTS_PKGS, devOptsArr);
                     config.put(KEY_DATA_ISOLATION, isolationArr);
                     config.put(KEY_GID_RESTRICTIONS, gidObj);
